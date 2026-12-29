@@ -273,10 +273,10 @@ register('help', {
         'VD: /cf @Nguyen Duy 200',
       cf: null,
       rob: '🔫 ROB (Cuop xu)\n\n' +
-        '/rob @ten - Cuop xu nguoi khac\n\n' +
+        '/rob @tên hoặc /rob <ID> để cướp xu\n\n' +
         'LUAT:\n' +
-        '- 40% thanh cong, cuop 10-30% xu doi phuong\n' +
-        '- 60% bi bat, mat 20-40% xu cua minh lam phat\n' +
+        '- 30% thanh cong, cuop 10-40% xu doi phuong\n' +
+        '- 70% bi bat, mat 20-40% xu cua minh lam phat\n' +
         '- Nan nhan duoc 50% tien phat boi thuong\n' +
         '- Cooldown 5 phut\n' +
         '- Can it nhat 50 xu de di cuop',
@@ -288,6 +288,7 @@ register('help', {
     if (topic === 'bj') return gameHelp.blackjack;
     if (topic === 'tx') return gameHelp.taixiu;
     if (topic === 'bc') return gameHelp.baucua;
+    if (topic === 'cuop' || topic === 'cướp') return gameHelp.rob;
     if (gameHelp[topic]) return gameHelp[topic];
 
     // /help (tổng quát)
@@ -304,7 +305,7 @@ register('help', {
     msg += '/profile /balance - Xem hồ sơ, số dư\n';
     msg += '/deposit /withdraw - Gửi/rút ngân hàng\n';
     msg += '/transfer @tên <xu> - Chuyển xu\n';
-    msg += '/top - Bảng xếp hạng giàu nhất\n';
+    msg += '/top /bxh /leaderboard - Bảng xếp hạng giàu nhất\n';
     msg += '/robbank - Cướp ngân hàng (rủi ro)\n\n';
 
     msg += '--- Thú Cưng (OwO) ---\n';
@@ -384,7 +385,9 @@ register('ping', {
 
 register('myid', {
   aliases: ['id'],
-  handler: (a, ctx) => `ID cua ban: ${ctx.senderId}\nTen: ${ctx.sender}`,
+  handler: (a, ctx) => ctx.senderId
+    ? `ID của bạn là ${ctx.senderId}\nTên ${ctx.sender}`
+    : 'Chưa xác minh được ID người gửi. Bạn gửi lại /myid trong một tin riêng nhé.',
 });
 
 // ─── ECONOMY ───────────────────────────────────────────
@@ -434,6 +437,7 @@ register('withdraw', {
 });
 
 register('top', {
+  aliases: ['bxh', 'leaderboard', 'lb'],
   handler: () => G.economy.top(),
 });
 
@@ -544,8 +548,8 @@ register('cf', {
 });
 
 register('rob', {
-  aliases: ['cuop'],
-  handler: (a, ctx) => G.pvp.rob({ player: ctx.senderId, economy: G.economy, threadId: ctx.threadId, sessions: G.sessions }, a?.trim()),
+  aliases: ['cuop', 'cướp'],
+  handler: (a, ctx) => G.pvp.rob({ player: ctx.senderId, economy: G.economy }, ctx.robTargetId || a?.trim()),
 });
 
 register('robbank', {
@@ -830,13 +834,7 @@ register('endgame', {
 // ============================================================
 function handleCommand(cmd, args, context) {
   const command = cmd.toLowerCase();
-  console.log(`[DEBUG] Sender ID: "${context.senderId}" - Tên: "${context.sender}"`);
-
-  // Game input (dang choi game)
-  if (G.hasActiveGame(context.threadId) && !command.startsWith('/')) {
-    const result = G.handleGameInput(context.threadId, cmd, context.senderId);
-    if (result) return result;
-  }
+  if (process.env.DEBUG_READ) console.log(`[DEBUG] Sender ID: "${context.senderId}" - Tên: "${context.sender}"`);
 
   // Lookup in registry
   const entry = registry.get(command);

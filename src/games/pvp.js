@@ -401,11 +401,13 @@ function resolveSlots({ player, economy, threadId, sessions, session }) {
 
 function rob(ctx, args) {
   const { player, economy } = ctx;
-  if (!args) return '/rob @ten\nVD: /rob @Nguyen Duy';
+  if (!args) return 'Dùng /rob @tên hoặc /rob <ID>. Người chơi có thể lấy ID bằng /myid.';
 
   const targetStr = args.trim().replace(/^@/, '');
   const targetId = findTarget(economy, targetStr);
-  if (!targetId) return `Khong tim thay "${targetStr}"!`;
+  if (!targetId || (!economy.users[targetId] && !economy.players[targetId])) {
+    return 'Chưa xác định được người bị cướp. Hãy chọn đúng người từ danh sách @ của Messenger hoặc dùng /rob <ID> nếu trùng tên.';
+  }
   if (targetId === player) return 'Khong the cuop chinh minh!';
 
   const p = economy.getPlayer(player);

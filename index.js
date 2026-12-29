@@ -1,6 +1,5 @@
-require('dotenv').config();
+const config = require('./config');
 const { launchBrowser } = require('./src/browser');
-const { Bot } = require('./src/bot');
 
 async function main() {
   console.log('=================================');
@@ -12,49 +11,56 @@ async function main() {
 
   // 2. Main tab: vao Messenger de scan sidebar
   console.log('[Main] Vao Messenger...');
-  await page.goto('https://www.messenger.com', {
+  await page.goto(config.messengerUrl, {
     waitUntil: 'networkidle2',
     timeout: 60000,
   });
 
-  // Check login
-  const url = page.url();
-  if (url.includes('login') || url.includes('facebook.com/login')) {
-    console.log('[Main] Chua dang nhap! Dang nhap trong cua so Brave...');
+  if (process.argv.includes('--login-only')) {
+    console.log('[Main] Dang nhap Facebook trong Brave, mo Messenger, roi dong cua so de luu phien.');
+    await new Promise(resolve => browser.once('disconnected', resolve));
+    process.exit(0);
+  }
+
+  if (!page.url().startsWith(config.messengerUrl)) {
+    console.log('[Main] Dang nhap Facebook trong cua so Brave va mo Messenger.');
     await page.waitForFunction(
-      () => !window.location.href.includes('login'),
-      { timeout: 120000 }
+      url => window.location.href.startsWith(url),
+      { timeout: 120000 },
+      config.messengerUrl,
     );
   }
 
-  await new Promise(r => setTimeout(r, 3000));
-
-  // Auto-detect ID tu cookie c_user (Facebook luu ID nguoi dang nhap)
-  const cookies = await page.cookies('https://www.messenger.com');
-  const cUser = cookies.find(c => c.name === 'c_user');
-  if (cUser) {
-    const config = require('./config');
-    config.myId = cUser.value;
-    console.log(`[Main] Auto-detect bot ID: ${cUser.value}`);
-  } else {
-    console.log('[Main] Khong tim thay cookie c_user!');
+  const cookies = await browser.defaultBrowserContext().cookies();
+  const cUser = cookies.find(cookie =>
+    cookie.name === 'c_user' && ['.facebook.com', 'www.facebook.com'].includes(cookie.domain)
+  );
+  if (!cUser) {
+    await browser.close();
+    throw new Error('Chua nhan dien duoc tai khoan Facebook. Chay npm start -- --login-only de dang nhap.');
   }
+  config.myId = cUser.value;
+  await page.waitForSelector(config.selectors.conversationList, { timeout: 12000 }).catch(() => {});
 
   console.log('[Main] Messenger da san sang!');
 
   // 3. Khoi dong Bot voi browser + main page
+  const { Bot } = require('./src/bot');
   const bot = new Bot(browser, page);
 
-  // 4. Xu ly Ctrl+C
-  process.on('SIGINT', async () => {
+  const shutdown = async () => {
     console.log('\n[Bot] Dang tat...');
     bot.stop();
-    // Dong tat ca tab
-    for (const [, tab] of bot.tabs) {
-      await tab.page.close().catch(() => {});
-    }
     await browser.close().catch(() => {});
     process.exit(0);
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+  browser.once('disconnected', () => {
+    if (!bot.running) return;
+    bot.stop();
+    console.error('[Bot] Mat ket noi Brave.');
+    process.exit(1);
   });
 
   // 5. Bat dau

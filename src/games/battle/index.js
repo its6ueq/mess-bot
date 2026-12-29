@@ -311,7 +311,8 @@ function battle(ctx, args) {
   const targetArg = (args || '').trim();
 
   if (targetArg && targetArg.includes('@') && resolveTarget) {
-    const targetId = resolveTarget(targetArg);
+    const target = resolveTarget(targetArg);
+    const targetId = typeof target === 'string' ? target : target?.id;
     if (targetId && targetId !== player) {
       const op = economy.getPlayer(targetId);
       huntModule.ensure(op);

@@ -4,6 +4,7 @@ const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { randomUUID } = require('node:crypto');
 
 const TTS_SCRIPT = path.join(__dirname, 'tts_engine.py');
 const TTS_DIR = path.join(os.tmpdir(), 'messenger-bot-tts');
@@ -26,6 +27,7 @@ const VOICES = {
 
 // Tim Python executable
 function findPython() {
+  if (process.env.TTS_PYTHON) return process.env.TTS_PYTHON;
   const candidates = ['python', 'python3', 'py'];
   for (const cmd of candidates) {
     try {
@@ -62,7 +64,7 @@ function generate(text, options = {}) {
 
     const voice = options.voice || VOICES['vi'];
     const speed = options.speed || 1.0;
-    const outputFile = path.join(TTS_DIR, `tts_${Date.now()}.mp3`);
+    const outputFile = path.join(TTS_DIR, `tts_${randomUUID()}.mp3`);
 
     const args = [
       TTS_SCRIPT,

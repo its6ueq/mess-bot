@@ -10,20 +10,31 @@
 // ============================================================
 
 const config = require('../config');
+const MESSAGE_ROWS = 'messenger-bot.message-rows';
+
+function profileId(url) {
+  const target = new URL(url);
+  if (target.origin !== new URL(config.messengerUrl).origin) return null;
+  const id = target.pathname === '/profile.php' ? target.searchParams.get('id') :
+    target.pathname.match(/^\/(?:people\/[^/]+\/)?(\d+)\/?$/)?.[1];
+  return /^\d+$/.test(id || '') ? id : null;
+}
 
 /**
  * Read messages from a Messenger tab.
  * Uses [role="article"] elements + React Fiber for messageId/timestamp.
  * Text and sender are read from DOM (E2EE encrypted in fiber).
  */
-async function readMessages(page, count = 20, threadId = null, isGroup = false) {
+async function readMessages(page, count = 20, members = []) {
   try {
     // Wait for message articles to render
-    await page.waitForSelector('[role="main"] [role="article"]', { timeout: 3000 }).catch(() => {});
+    const first = await page.waitForSelector('[role="main"] [role="article"]', { timeout: 3000 }).catch(() => null);
+    if (!first) return [];
+    await first.dispose();
     const myId = config.myId;
-    const myName = config.myName || '';
-
-    return await page.evaluate((cnt, _myId, _myName) => {
+    return await page.evaluate((cnt, _myId, roster, registryName) => {
+      const key = Symbol.for(registryName);
+      const registry = globalThis[key] ||= { rows: new WeakMap(), next: 0, documentId: performance.timeOrigin };
 
       // Decode Facebook i64 format: [high, low] or {"0": high, "1": low} or "high_low"
       function decodeI64(raw) {
@@ -81,11 +92,11 @@ async function readMessages(page, count = 20, threadId = null, isGroup = false) 
         for (const el of els) {
           const al = el.getAttribute('aria-label') || '';
           // Pattern A: "...Message sent <time> by <sender>: <text>"  (has text)
-          let m = al.match(/Message sent [^,]*? by ([^:]+?): ([\s\S]+)$/);
-          if (m) return { sender: m[1].trim(), text: m[2].trim() };
+          let m = al.match(/Message sent (.+?) by ([^:]+?): ([\s\S]+)$/);
+          if (m) return { label: al, time: m[1].trim(), sender: m[2].trim(), text: m[3].trim() };
           // Pattern B: "At <time>, <sender>: <text>"
-          m = al.match(/^At [^,]*?, ([^:]+?): ([\s\S]+)$/);
-          if (m) return { sender: m[1].trim(), text: m[2].trim() };
+          m = al.match(/^At (.+?), ([^:]+?): ([\s\S]+)$/);
+          if (m) return { label: al, time: m[1].trim(), sender: m[2].trim(), text: m[3].trim() };
           // Media message (no text): "...Message sent <time> by <sender>"
           m = al.match(/Message sent [^,]*? by ([^:]+?)\s*$/);
           if (m && !mediaOnly) mediaOnly = { sender: m[1].trim(), text: '' };
@@ -93,10 +104,44 @@ async function readMessages(page, count = 20, threadId = null, isGroup = false) 
         return mediaOnly;
       }
 
+      function parseTime(label) {
+        if (!label) return null;
+        const clock = label.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+        const today = new Date();
+        if (clock) {
+          const period = clock[3]?.toUpperCase();
+          const hour = Number(clock[1]);
+          today.setHours(period ? hour % 12 + (period === 'PM' ? 12 : 0) : hour, Number(clock[2]), 0, 0);
+          return today.getTime();
+        }
+        if (/^[a-z]+ \d{1,2}$/i.test(label)) {
+          const date = new Date(`${label}, ${today.getFullYear()}`);
+          if (date > today) date.setFullYear(date.getFullYear() - 1);
+          return Number.isNaN(date.getTime()) ? null : date.getTime();
+        }
+        return null;
+      }
+
       const results = [];
+      const repeatedLabels = new Map();
+      const sourceLabelCounts = new Map();
+      const normalizeName = name => name.normalize('NFC').trim().toLowerCase();
+      function identifySender(article, senderName) {
+        const avatar = article.querySelector('[role="button"][aria-haspopup="dialog"] > img');
+        const avatarUrl = avatar?.currentSrc || avatar?.getAttribute('src');
+        if (avatarUrl) {
+          const imageName = new URL(avatarUrl, location.href).pathname.split('/').pop();
+          const byAvatar = roster.filter(member => member.avatar === imageName);
+          if (byAvatar.length === 1) return byAvatar[0].id;
+        }
+        const name = normalizeName(senderName);
+        if (!roster.every(member => member.id && member.chatName)) return null;
+        const matching = roster.filter(member => normalizeName(member.chatName) === name);
+        return matching.length === 1 ? matching[0].id : null;
+      }
       const articles = Array.from(
         document.querySelectorAll('[role="main"] [role="article"]')
-      ).slice(-cnt);
+      );
 
       articles.forEach(article => {
         const textDivs = article.querySelectorAll('div[dir="auto"]');
@@ -121,8 +166,8 @@ async function readMessages(page, count = 20, threadId = null, isGroup = false) 
 
         // === 2. FIBER: messageId, senderId, timestamp, mentions ===
         let messageId = null;
-        let senderId = 'Unknown';
-        let timestamp = Date.now();
+        let senderId = null;
+        let timestamp = parseTime(aria?.time);
         let mentions = [];
         let _dbg = {};
 
@@ -178,6 +223,10 @@ async function readMessages(page, count = 20, threadId = null, isGroup = false) 
           _dbg = { senderId, senderName, fiberLevel: fiberResult.level, mentions: mentions.length };
         }
 
+        if (isMe) senderId = _myId || senderId;
+        if (!senderId && !isMe) senderId = identifySender(article, senderName);
+        if (_myId && senderId === _myId) { isMe = true; senderName = 'Me'; }
+
         // LƯU Ý: KHÔNG dùng tên để nhận diện "tin của mình" — sẽ nhầm nếu user
         // trùng tên bot. Chỉ dựa vào senderId===myId (cookie c_user, auto theo acc)
         // và nhãn "You/Bạn" trong aria-label → account-agnostic, đổi acc vẫn đúng.
@@ -185,13 +234,27 @@ async function readMessages(page, count = 20, threadId = null, isGroup = false) 
         // === 3. STABLE ID (no random fallback → prevents re-reply loops) ===
         if (!messageId) {
           let h = 0;
-          const basis = senderName + '|' + messageText;
+          const basis = JSON.stringify([senderName, aria?.time || '', messageText]);
           for (let i = 0; i < basis.length; i++) { h = ((h << 5) - h + basis.charCodeAt(i)) | 0; }
-          messageId = 'c_' + Math.abs(h);
+          const occurrence = (repeatedLabels.get(basis) || 0) + 1;
+          repeatedLabels.set(basis, occurrence);
+          messageId = `c_${h}_${occurrence}`;
+        }
+
+        const sourceLabel = aria?.label || null;
+        if (sourceLabel) sourceLabelCounts.set(sourceLabel, (sourceLabelCounts.get(sourceLabel) || 0) + 1);
+        const signature = JSON.stringify([sourceLabel, messageText]);
+        let row = registry.rows.get(article);
+        if (row?.signature !== signature) {
+          row = { id: ++registry.next, signature };
+          registry.rows.set(article, row);
         }
 
         results.push({
           messageId,
+          documentId: registry.documentId,
+          rowId: row.id,
+          sourceLabel,
           text: messageText,
           timestamp,
           senderId,
@@ -202,8 +265,11 @@ async function readMessages(page, count = 20, threadId = null, isGroup = false) 
         });
       });
 
-      return results;
-    }, count, myId, myName);
+      return results.slice(-cnt).map(message => ({
+        ...message,
+        sourceLabelUnique: sourceLabelCounts.get(message.sourceLabel) === 1,
+      }));
+    }, count, myId, members, MESSAGE_ROWS);
 
   } catch (err) {
     console.log('[Bot] Loi doc messages:', err.message);
@@ -211,205 +277,201 @@ async function readMessages(page, count = 20, threadId = null, isGroup = false) 
   }
 }
 
-// Messenger 2026: Reply button lives in floating toolbar after hover
-const REPLY_BTN_SELECTORS = [
-  '[role="toolbar"][aria-label="Message actions"] [role="button"][aria-label="Reply to this message"]',
-  '[aria-label="Reply to this message"]',
-  '[aria-label="Trả lời tin nhắn này"]',
-  '[aria-label="Trả lời"]',
-  '[aria-label="Reply"]',
-];
+const REPLY_BUTTON = '[aria-label="Reply to this message"], [aria-label="Trả lời tin nhắn này"], [aria-label="Trả lời"]';
+const REACT_BUTTON = '[aria-label="React with an emoji"], [aria-label="React to this message"], [aria-label="Bày tỏ cảm xúc"]';
+const CANCEL_REPLY = '[aria-label="Cancel reply"], [aria-label="Hủy trả lời"]';
 
-const MORE_BTN_SELECTORS = [
-  '[role="toolbar"][aria-label="Message actions"] [role="button"][aria-label="More actions"]',
-  '[aria-label="More actions"]',
-  '[aria-label="Xem thêm"]',
-  '[aria-label="More"]',
-  '[aria-label="Khác"]',
-];
-
-/** Find visible Reply button in the floating toolbar (must hover first). */
-async function findAndClickReplyButton(page, sleep) {
-  const clicked = await page.evaluate(async (replySelectors, moreSelectors) => {
-    const wait = (ms) => new Promise(r => setTimeout(r, ms));
-
-    function isVisible(el) {
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
-    }
-
-    function findReplyButton() {
-      for (const sel of replySelectors) {
-        const btns = document.querySelectorAll(sel);
-        for (let i = btns.length - 1; i >= 0; i--) {
-          if (isVisible(btns[i])) return btns[i];
-        }
-      }
-      return null;
-    }
-
-    let replyBtn = findReplyButton();
-
-    if (!replyBtn) {
-      let moreBtn = null;
-      for (const sel of moreSelectors) {
-        const btns = document.querySelectorAll(sel);
-        for (let i = btns.length - 1; i >= 0; i--) {
-          if (isVisible(btns[i])) { moreBtn = btns[i]; break; }
-        }
-        if (moreBtn) break;
-      }
-
-      if (moreBtn) {
-        moreBtn.click();
-        await wait(500);
-
-        const menuItems = document.querySelectorAll('[role="menuitem"]');
-        for (const item of menuItems) {
-          const txt = item.textContent || '';
-          const label = item.getAttribute('aria-label') || '';
-          if (txt.includes('Trả lời') || txt.includes('Reply') ||
-              txt.includes('Phản hồi') ||
-              label.includes('Reply to this message') ||
-              label.includes('Trả lời')) {
-            replyBtn = item;
-            break;
-          }
-        }
-      }
-    }
-
-    if (replyBtn) {
-      replyBtn.click();
-      return true;
-    }
-    return false;
-  }, REPLY_BTN_SELECTORS, MORE_BTN_SELECTORS);
-
-  if (clicked) await sleep(800);
-  return clicked;
+async function findTextArticle(page, text) {
+  return await page.evaluateHandle(t => {
+    const articles = [...document.querySelectorAll('[role="main"] [role="article"]')];
+    const matches = articles.filter(article => {
+      const bubbles = [...article.querySelectorAll('div[dir="auto"]')];
+      return bubbles.findLast(bubble => bubble.innerText.trim())?.innerText.trim() === t;
+    });
+    return matches.length === 1 ? matches[0] : null;
+  }, text.trim());
 }
 
-/** Hover article center with Puppeteer mouse (reliable vs JS dispatchEvent). */
-async function hoverArticleCenter(page, center, sleep) {
-  await page.mouse.move(center.x, center.y);
-  await sleep(600);
-}
-
-/**
- * Reply to a message by its messageId — hover article, click Reply.
- * Messenger renders Reply in [role="toolbar"][aria-label="Message actions"].
- */
-async function replyByMessageId(page, targetMid, sleep) {
-  if (!targetMid) return false;
-  try {
-    const center = await page.evaluate((mid) => {
-      function parseFbData(data) {
-        if (!data) return null;
-        if (typeof data === 'string' || typeof data === 'number') return String(data);
-        if (Array.isArray(data)) return data.join('_');
-        if (typeof data === 'object') {
-          if (data['1'] !== undefined) return data['0'] + '_' + data['1'];
-          return JSON.stringify(data);
-        }
-        return String(data);
-      }
-
-      const articles = Array.from(document.querySelectorAll('[role="main"] [role="article"]'));
-
-      for (let i = articles.length - 1; i >= 0; i--) {
-        const article = articles[i];
-        let found = false;
-
-        const elements = [article, ...article.querySelectorAll('div[dir="auto"], div, span')];
-        for (const el of elements) {
-          const key = Object.keys(el).find(k => k.startsWith('__reactFiber'));
-          if (!key) continue;
-          let fiber = el[key];
-
-          for (let j = 0; j < 20; j++) {
-            if (!fiber) break;
-            const props = fiber.memoizedProps;
-            if (props && props.message && props.message.messageId) {
-              const currentMid = typeof props.message.messageId === 'string'
-                ? props.message.messageId
-                : parseFbData(props.message.messageId);
-              if (currentMid === mid) { found = true; break; }
-            }
-            fiber = fiber.return;
-          }
-          if (found) break;
-        }
-
-        if (found) {
-          article.scrollIntoView({ block: 'center', behavior: 'instant' });
-          const rect = article.getBoundingClientRect();
-          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-        }
-      }
-      return null;
-    }, targetMid);
-
-    if (!center) {
-      console.log(`[Bot] Khong tim thay article cho ID: ${String(targetMid).substring(0, 25)}...`);
-      return false;
-    }
-
-    await sleep(300);
-    await hoverArticleCenter(page, center, sleep);
-
-    const clicked = await findAndClickReplyButton(page, sleep);
-    if (!clicked) {
-      console.log(`[Bot] Khong click duoc Reply cho ID: ${String(targetMid).substring(0, 25)}...`);
-      return false;
-    }
-
+async function clickArticleAction(article, url, selector) {
+  return await article.evaluate((row, expectedUrl, actionSelector) => {
+    if (location.href !== expectedUrl || !row?.isConnected) return false;
+    const button = row.querySelector(actionSelector);
+    if (!button || button.getAttribute('aria-disabled') === 'true') return false;
+    button.click();
     return true;
-  } catch (err) {
-    console.log(`[Bot] Loi reply mid:`, err.message);
-    return false;
+  }, url, selector);
+}
+
+async function selectReply(page, article, url) {
+  if (!await clickArticleAction(article, url, REPLY_BUTTON)) {
+    const point = await article.evaluate((row, expected) => {
+      if (location.href !== expected || !row?.isConnected) return null;
+      const text = [...row.querySelectorAll('div[dir="auto"]')];
+      const bubble = text.findLast(el => el.innerText.trim() && el.getClientRects().length) || row;
+      bubble.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      const rect = bubble.getBoundingClientRect();
+      const left = Math.max(rect.left, 0);
+      const top = Math.max(rect.top, 0);
+      const right = Math.min(rect.right, innerWidth);
+      const bottom = Math.min(rect.bottom, innerHeight);
+      if (left >= right || top >= bottom) return null;
+      return { x: (left + right) / 2, y: (top + bottom) / 2 };
+    }, url);
+    if (!point || page.url() !== url) return false;
+    await page.mouse.move(point.x, point.y);
+    const ready = await page.waitForFunction((row, expected, selector) =>
+      location.href === expected && row?.isConnected && Boolean(row.querySelector(selector)),
+    { polling: 100, timeout: 2500 }, article, url, REPLY_BUTTON).catch(() => null);
+    if (!ready) return false;
+    await ready.dispose();
+    if (!await clickArticleAction(article, url, REPLY_BUTTON)) return false;
+  }
+  const preview = await page.waitForSelector(CANCEL_REPLY, { timeout: 3000 }).catch(() => null);
+  await preview?.dispose();
+  return Boolean(preview) && page.url() === url;
+}
+
+async function findReadArticle(page, message) {
+  return await page.evaluateHandle((documentId, id, label, text, uniqueLabel, registryName) => {
+    const rows = [...document.querySelectorAll('[role="main"] [role="article"]')];
+    const state = globalThis[Symbol.for(registryName)];
+    if (state && state.documentId === documentId && id !== undefined) {
+      const match = rows.find(row => {
+        if (state.rows.get(row)?.id !== id) return false;
+        if (label) return [...row.querySelectorAll('[aria-label]')].some(el => el.getAttribute('aria-label') === label);
+        return [...row.querySelectorAll('div[dir="auto"]')].findLast(el => el.innerText.trim())?.innerText.trim() === text;
+      });
+      if (match) return match;
+    }
+    if (!label || !uniqueLabel) return null;
+    const matches = rows.filter(row => [...row.querySelectorAll('[aria-label]')]
+      .some(el => el.getAttribute('aria-label') === label));
+    return matches.length === 1 ? matches[0] : null;
+  }, message.documentId, message.rowId, message.sourceLabel, message.text, message.sourceLabelUnique, MESSAGE_ROWS);
+}
+
+async function replyToReadMessage(page, message) {
+  const url = page.url();
+  const article = await findReadArticle(page, message);
+  try {
+    return await selectReply(page, article, url);
+  } finally {
+    await article.dispose();
   }
 }
 
-/**
- * Reply to a message by searching for its text content.
- * Uses Puppeteer hover + Message actions toolbar.
- */
-async function replyToMessage(page, targetText, sleep) {
+async function readTaggedProfile(page, message, target) {
+  const url = page.url();
+  const article = await findReadArticle(page, message);
+  const tag = await article.evaluateHandle((row, expected, input) => {
+    if (location.href !== expected || !row?.isConnected) return null;
+    const clean = value => value.replace(/[\u200b\u2060]/g, '').replace(/^@/, '').trim().normalize('NFC').toLowerCase();
+    const tags = [...row.querySelectorAll('div[dir="auto"] [role="button"][aria-haspopup="dialog"]')]
+      .filter(item => item.innerText.includes('@') && clean(item.innerText) === clean(input));
+    return tags.length === 1 ? tags[0] : null;
+  }, url, target);
+  if (!tag.asElement()) {
+    await article.dispose();
+    await tag.dispose();
+    return undefined;
+  }
+  const previous = await page.$$('a[href]');
+  let opened = false;
   try {
-    const center = await page.evaluate((textToFind) => {
-      const articles = Array.from(document.querySelectorAll('[role="main"] [role="article"]'));
+    opened = await tag.evaluate((element, expected) => {
+      if (location.href !== expected || !element?.isConnected || element.getAttribute('aria-expanded') === 'true') return false;
+      element.focus();
+      element.click();
+      return true;
+    }, url);
+    if (!opened) return null;
 
-      for (let i = articles.length - 1; i >= 0; i--) {
-        const article = articles[i];
-        const content = article.textContent || '';
+    const result = await page.waitForFunction((element, expected, ...previousLinks) => {
+      if (location.href !== expected || element?.getAttribute('aria-expanded') !== 'true') return false;
+      const links = [...document.querySelectorAll('a[href]')].filter(anchor => {
+        if (previousLinks.includes(anchor) || !anchor.getClientRects().length) return false;
+        const targetUrl = new URL(anchor.href, location.href);
+        return targetUrl.origin === location.origin && (
+          /^\/(?:people\/[^/]+\/)?\d+\/?$/.test(targetUrl.pathname) ||
+          targetUrl.pathname === '/profile.php' && /^\d+$/.test(targetUrl.searchParams.get('id') || '')
+        );
+      });
+      const urls = [...new Set(links.map(anchor => anchor.href))];
+      if (urls.length !== 1) return false;
+      links[0].focus();
+      return urls[0];
+    }, { polling: 100, timeout: 4000 }, tag, url, ...previous);
+    const link = await result.jsonValue();
+    await result.dispose();
+    return profileId(link);
+  } catch {
+    return null;
+  } finally {
+    if (opened && page.url() === url) {
+      await page.keyboard.press('Escape').catch(() => {});
+      await tag.evaluate(element => {
+        if (element?.getAttribute('aria-expanded') === 'true') element.click();
+      }).catch(() => {});
+    }
+    await article.dispose();
+    await tag.dispose();
+    await Promise.all(previous.map(dialog => dialog.dispose()));
+  }
+}
 
-        if (content.includes(textToFind) && !article.querySelector('[role="textbox"]')) {
-          article.scrollIntoView({ block: 'center', behavior: 'instant' });
-          const rect = article.getBoundingClientRect();
-          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+async function replyByMessageId(page, targetMid) {
+  if (!targetMid) return false;
+  const url = page.url();
+  const article = await page.evaluateHandle(mid => {
+    for (const row of document.querySelectorAll('[role="main"] [role="article"]')) {
+      for (const element of [row, ...row.querySelectorAll('div, span')]) {
+        const key = Object.keys(element).find(name => name.startsWith('__reactFiber'));
+        let fiber = key ? element[key] : null;
+        for (let level = 0; fiber && level < 20; level++, fiber = fiber.return) {
+          const id = fiber.memoizedProps?.message?.messageId;
+          const readableId = typeof id === 'object' && id?.[1] !== undefined ? `${id[0]}_${id[1]}` : String(id);
+          if (readableId === mid) return row;
         }
       }
-      return null;
-    }, targetText);
-
-    if (!center) {
-      console.log(`[Bot] Khong tim thay Reply cho: "${targetText.substring(0, 15)}..."`);
-      return false;
     }
+    return null;
+  }, targetMid);
+  try {
+    return await selectReply(page, article, url);
+  } finally {
+    await article.dispose();
+  }
+}
 
-    await hoverArticleCenter(page, center, sleep);
+async function replyToMessage(page, targetText) {
+  const url = page.url();
+  const article = await findTextArticle(page, targetText);
+  try {
+    return await selectReply(page, article, url);
+  } finally {
+    await article.dispose();
+  }
+}
 
-    const clicked = await findAndClickReplyButton(page, sleep);
-    if (!clicked) {
-      console.log(`[Bot] Khong click duoc Reply cho: "${targetText.substring(0, 15)}..."`);
-      return false;
-    }
-
+async function reactToMessage(page, targetText, emoji) {
+  const url = page.url();
+  const article = await findTextArticle(page, targetText);
+  try {
+    if (!await clickArticleAction(article, url, REACT_BUTTON)) return false;
+    const result = await page.waitForFunction((row, expectedUrl, actionSelector, reaction) => {
+      if (location.href !== expectedUrl || row?.querySelector(actionSelector)?.getAttribute('aria-expanded') !== 'true') return false;
+      const options = [...document.querySelectorAll('[role="menu"] [role="menuitemradio"]')];
+      const matching = options.filter(option => option.getClientRects().length && option.querySelector('img')?.alt === reaction);
+      if (matching.length !== 1) return false;
+      if (matching[0].getAttribute('aria-checked') !== 'true') matching[0].click();
+      return true;
+    }, { polling: 100, timeout: 4000 }, article, url, REACT_BUTTON, emoji);
+    await result.dispose();
     return true;
-  } catch (err) {
-    console.log('[Bot] Loi Reply:', err.message);
+  } catch {
     return false;
+  } finally {
+    await article.dispose();
   }
 }
 
@@ -417,49 +479,186 @@ async function replyToMessage(page, targetText, sleep) {
  * Detect if page is a group chat.
  */
 async function detectGroup(page) {
+  const members = '[aria-label="Chat members"], [aria-label="Thành viên trong đoạn chat"], [aria-label="Group settings"], [aria-label="Cài đặt nhóm"]';
+  const info = '[aria-label="Conversation information"], [aria-label="Thông tin về đoạn chat"]';
+  const panel = '[aria-label="Chat info"], [aria-label="Thông tin đoạn chat"]';
+  let opened = false;
+  const url = page.url();
   try {
-    return await page.evaluate(() => {
-      // Check for group-specific UI elements
-      const groupIndicators = [
-        '[aria-label="Thành viên trong đoạn chat"]',
-        '[aria-label="Chat members"]',
-        '[aria-label="Cài đặt nhóm"]',
-        '[aria-label="Group settings"]',
-      ];
-      for (const sel of groupIndicators) {
-        if (document.querySelector(sel)) return true;
-      }
-
-      // Check page title/header for multiple names (comma-separated)
-      const mainArea = document.querySelector('[role="main"]');
-      if (mainArea) {
-        const header = mainArea.querySelector('h2, h1');
-        if (header && header.innerText.includes(',')) return true;
-      }
-
-      // Check body text for group indicators
-      const text = document.body.innerText;
-      if (text.includes('Thành viên trong đoạn chat') ||
-          text.includes('Cài đặt đoạn chat') ||
-          text.includes('Chat members')) {
-        return true;
-      }
-
-      return false;
-    });
+    if (await page.evaluate(selector => Boolean(document.querySelector(selector)), members)) return true;
+    opened = await page.evaluate((selector, expectedUrl) => {
+      const button = document.querySelector(selector);
+      if (location.href !== expectedUrl || button?.getAttribute('aria-expanded') !== 'false') return false;
+      button.click();
+      return true;
+    }, info, url);
+    if (opened) {
+      const sidebar = await page.waitForSelector(`${members}, ${panel}`, { timeout: 3000 }).catch(() => null);
+      await sidebar?.dispose();
+    }
+    return page.url() === url && await page.evaluate(selector => Boolean(document.querySelector(selector)), members);
   } catch { return false; }
+  finally {
+    if (opened && page.url() === url) {
+      await page.evaluate((selector, expectedUrl) => {
+        const button = document.querySelector(selector);
+        if (location.href === expectedUrl && button?.getAttribute('aria-expanded') === 'true') button.click();
+      }, info, url).catch(() => {});
+    }
+  }
+}
+
+async function readGroupMembers(page) {
+  const url = page.url();
+  const info = '[aria-label="Conversation information"], [aria-label="Thông tin về đoạn chat"]';
+  const membersButton = '[aria-label="Chat members"], [aria-label="Thành viên trong đoạn chat"]';
+  const members = [];
+  let openedInfo = false;
+  let openedMembers = false;
+  try {
+    openedInfo = await page.evaluate((selector, expected) => {
+      const control = document.querySelector(selector);
+      if (location.href !== expected || control?.getAttribute('aria-expanded') !== 'false') return false;
+      control.click();
+      return true;
+    }, info, url);
+    const panel = await page.waitForSelector(`${membersButton}, [aria-label="Privacy & support"], [aria-label="Quyền riêng tư và hỗ trợ"]`, { timeout: 3500 }).catch(() => null);
+    await panel?.dispose();
+    const regionId = await page.evaluate((selector, expected) =>
+      location.href === expected ? document.querySelector(selector)?.getAttribute('aria-controls') : null,
+    membersButton, url);
+    if (!regionId) return null;
+    openedMembers = await page.evaluate((selector, expected) => {
+      const control = document.querySelector(selector);
+      if (location.href !== expected || control?.getAttribute('aria-expanded') !== 'false') return false;
+      control.click();
+      return true;
+    }, membersButton, url);
+
+    const ready = await page.waitForFunction((region, expected) => location.href === expected &&
+      Boolean(document.getElementById(region)?.querySelector('[role="listitem"]')),
+    { polling: 100, timeout: 5000 }, regionId, url).catch(() => null);
+    if (!ready) return members;
+    await ready.dispose();
+
+    const entries = await page.evaluate(region => [...document.getElementById(region).querySelectorAll('[role="listitem"]')]
+      .map((row, index) => {
+        const button = row.querySelector('[role="button"][aria-haspopup="menu"]:not([aria-label])');
+        const image = row.querySelector('img, svg image');
+        const source = image?.currentSrc || image?.getAttribute('src') || image?.getAttribute('href') || image?.getAttribute('xlink:href');
+        return { index, name: button?.innerText.trim(), avatar: source ? new URL(source, location.href).pathname.split('/').pop() : null };
+      }).filter(entry => entry.name), regionId);
+
+    for (const entry of entries) {
+      const previousMenus = await page.$$('[role="menu"]');
+      const opened = await page.evaluate((region, expected, item) => {
+        if (location.href !== expected) return false;
+        const row = document.getElementById(region)?.querySelectorAll('[role="listitem"]')[item.index];
+        const button = row?.querySelector('[role="button"][aria-haspopup="menu"]:not([aria-label])');
+        const image = row?.querySelector('img, svg image');
+        const source = image?.currentSrc || image?.getAttribute('src') || image?.getAttribute('href') || image?.getAttribute('xlink:href');
+        const avatar = source ? new URL(source, location.href).pathname.split('/').pop() : null;
+        if (button?.innerText.trim() !== item.name || avatar !== item.avatar) return false;
+        button.focus();
+        button.click();
+        return true;
+      }, regionId, url, entry);
+      let id = null;
+      try {
+        if (!opened) continue;
+        const profile = await page.waitForFunction((expected, ...previous) => {
+          if (location.href !== expected) return false;
+          const links = [...document.querySelectorAll('[role="menu"] a[href]')].filter(link =>
+            !previous.includes(link.closest('[role="menu"]')) && /^(View profile|Xem trang cá nhân)$/i.test(link.textContent.trim()));
+          if (links.length !== 1) return false;
+          links[0].focus();
+          return links[0].href;
+        }, { polling: 100, timeout: 2500 }, url, ...previousMenus).catch(() => null);
+        if (profile) {
+          id = profileId(await profile.jsonValue());
+          await profile.dispose();
+        }
+      } finally {
+        if (opened && page.url() === url) await page.keyboard.press('Escape').catch(() => {});
+        await Promise.all(previousMenus.map(menu => menu.dispose()));
+      }
+      members.push({ name: entry.name, avatar: entry.avatar, id });
+    }
+
+    const toggled = await page.evaluate(expected => {
+      if (location.href !== expected) return false;
+      const customize = document.querySelector('[aria-label="Customize chat"], [aria-label="Tùy chỉnh đoạn chat"]');
+      if (customize?.getAttribute('aria-expanded') !== 'false') return false;
+      customize.click();
+      return true;
+    }, url);
+    try {
+      const editor = await page.evaluate(expected => {
+        if (location.href !== expected) return false;
+        const button = [...document.querySelectorAll('[role="button"], button')].find(el =>
+          /^(Edit nicknames?|Chỉnh sửa biệt danh)$/i.test((el.getAttribute('aria-label') || el.innerText || '').trim()));
+        button?.click();
+        return Boolean(button);
+      }, url);
+      if (editor) {
+        const dialog = await page.waitForSelector('[role="dialog"] svg image', { timeout: 4000 }).catch(() => null);
+        await dialog?.dispose();
+        const aliases = await page.evaluate(expected => {
+          if (location.href !== expected) return [];
+          return [...document.querySelectorAll('[role="dialog"] img, [role="dialog"] svg image')].flatMap(image => {
+            const source = image.currentSrc || image.getAttribute('src') || image.getAttribute('href') || image.getAttribute('xlink:href');
+            if (!source) return [];
+            const avatar = new URL(source, location.href).pathname.split('/').pop();
+            for (let row = image.parentElement; row && !row.matches('[role="dialog"]'); row = row.parentElement) {
+              if (row.querySelectorAll('img, svg image').length > 1) break;
+              const lines = (row.innerText || '').trim().split('\n').map(line => line.trim()).filter(Boolean);
+              if (lines.length === 3 && /^(Edit nickname|Chỉnh sửa biệt danh)$/i.test(lines[2])) return [{ avatar, chatName: lines[0], name: lines[1] }];
+              if (lines.length === 2 && /^(Set nickname|Đặt biệt danh)$/i.test(lines[1])) return [{ avatar, chatName: lines[0], name: lines[0] }];
+            }
+            return [];
+          });
+        }, url);
+        for (const member of members) {
+          const matches = aliases.filter(alias => alias.avatar === member.avatar && alias.name === member.name);
+          if (matches.length === 1) member.chatName = matches[0].chatName;
+        }
+        await page.evaluate(expected => {
+          if (location.href === expected) document.querySelector('[role="dialog"] [aria-label="Close"], [role="dialog"] [aria-label="Đóng"]')?.click();
+        }, url);
+      }
+    } finally {
+      if (toggled) await page.evaluate(expected => {
+        if (location.href === expected) document.querySelector('[aria-label="Customize chat"][aria-expanded="true"], [aria-label="Tùy chỉnh đoạn chat"][aria-expanded="true"]')?.click();
+      }, url).catch(() => {});
+    }
+
+    return members;
+  } catch (error) {
+    console.log('[Bot] Khong doc het ID thanh vien:', error.message);
+    return members;
+  } finally {
+    if (page.url() === url) {
+      await page.evaluate((expected, infoSelector, memberSelector, closeInfo, closeMembers) => {
+        if (location.href !== expected) return;
+        for (const selector of [closeMembers && memberSelector, closeInfo && infoSelector].filter(Boolean)) {
+          const control = document.querySelector(selector);
+          if (control?.getAttribute('aria-expanded') === 'true') control.click();
+        }
+      }, url, info, membersButton, openedInfo, openedMembers).catch(() => {});
+    }
+  }
 }
 
 /**
  * Scan sidebar for unread threads.
  * This still works with the sidebar DOM (uses links, not [role="row"]).
  */
-async function scanUnreads(mainPage) {
+async function scanUnreads(mainPage, includeThreadIds = []) {
   try {
-    return await mainPage.evaluate(() => {
+    return await mainPage.evaluate((included) => {
       const threads = [];
       const links = document.querySelectorAll(
-        'div[role="navigation"] a[href*="/t/"], a[href*="/t/"]'
+        '[role="navigation"] a[href*="/t/"]'
       );
       const seen = new Set();
 
@@ -469,16 +668,17 @@ async function scanUnreads(mainPage) {
         if (!match) continue;
 
         const threadId = match[1];
+        if (included.length && !included.includes(threadId)) continue;
         if (seen.has(threadId)) continue;
         seen.add(threadId);
 
         let hasUnread = false;
-        let name = threadId;
+        let name = link.querySelector('span[dir="auto"]')?.innerText?.trim() || threadId;
 
         // Check for "Unread message" / "Tin nhắn chưa đọc" text
-        const fullText = link.innerText || '';
-        if (fullText.toLowerCase().includes('tin nhắn chưa đọc') ||
-            fullText.toLowerCase().includes('unread message')) {
+        const labels = [link.getAttribute('aria-label'), ...Array.from(link.querySelectorAll('[aria-label]'), el => el.getAttribute('aria-label'))];
+        if (labels.some(label => /unread|chưa đọc/i.test(label || '')) ||
+            /tin nhắn chưa đọc|unread message/i.test(link.innerText || '')) {
           hasUnread = true;
         }
 
@@ -505,16 +705,16 @@ async function scanUnreads(mainPage) {
           }
         }
 
-        if (hasUnread) {
+        if (hasUnread || included.includes(threadId)) {
           threads.push({ id: threadId, name, url: href });
         }
       }
       return threads;
-    });
+    }, includeThreadIds);
   } catch (err) {
     console.log('[Bot] Loi scan sidebar:', err.message);
     return [];
   }
 }
 
-module.exports = { readMessages, replyByMessageId, replyToMessage, detectGroup, scanUnreads };
+module.exports = { readMessages, replyByMessageId, replyToMessage, replyToReadMessage, reactToMessage, readTaggedProfile, detectGroup, readGroupMembers, scanUnreads };

@@ -15,27 +15,14 @@ async function launchBrowser() {
     headless: false,
     defaultViewport: null,
     args: [
-      '--no-sandbox',
-      '--disable-blink-features=AutomationControlled',
       '--no-first-run',
       '--no-default-browser-check',
-      '--disable-infobars',
     ],
     userDataDir: botProfile, // Profile rieng, khong dung chung voi Brave chinh
-    ignoreDefaultArgs: ['--enable-automation'],
   });
 
   const pages = await browser.pages();
   const page = pages[0] || await browser.newPage();
-
-  // Anti-detection
-  await page.evaluateOnNewDocument(() => {
-    Object.defineProperty(navigator, 'webdriver', { get: () => false });
-  });
-
-  await page.setUserAgent(
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
-  );
 
   console.log('[Browser] Brave da mo thanh cong!');
   console.log('[Browser] Neu chua dang nhap FB, hay dang nhap trong cua so nay.');

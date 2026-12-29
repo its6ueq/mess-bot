@@ -6,6 +6,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { randomUUID } = require('node:crypto');
 
 const BG_PATH = path.join(__dirname, '..', 'assets', 'leaderboard-bg.png');
 
@@ -84,7 +85,7 @@ async function renderLeaderboard(browser, data, outPath) {
     await page.setContent(buildHtml(data), { waitUntil: 'networkidle0', timeout: 15000 });
     await new Promise(r => setTimeout(r, 120));
     const el = await page.$('#card');
-    const file = outPath || path.join(os.tmpdir(), `lb_${Date.now()}.png`);
+    const file = outPath || path.join(os.tmpdir(), `lb_${randomUUID()}.png`);
     await el.screenshot({ path: file });
     return file;
   } finally {

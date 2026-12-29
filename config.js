@@ -4,7 +4,7 @@ const db = require('./src/db');
 module.exports = {
   // Browser
   bravePath: process.env.BRAVE_PATH || 'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',
-  braveUserData: process.env.BRAVE_USER_DATA || `C:/Users/${process.env.USERNAME || 'Admin'}/AppData/Local/BraveSoftware/Brave-Browser/User Data`,
+  messengerUrl: 'https://www.facebook.com/messages/',
 
   // Bot identity
   botName: process.env.BOT_NAME || 'Bot',
@@ -72,6 +72,7 @@ module.exports = {
 
   // Polling
   pollInterval: parseInt(process.env.POLL_INTERVAL) || 3000,
+  threadIds: (process.env.BOT_THREAD_IDS || '').split(',').map(id => id.trim()).filter(Boolean),
 
   // Style data
   get style() {
@@ -88,7 +89,7 @@ module.exports = {
     messageList: '[role="main"]',
     messageItem: '[role="article"]',
     messageText: 'div[dir="auto"]',
-    messageInput: '[role="textbox"][contenteditable="true"]',
+    messageInput: '[role="main"] [role="textbox"][contenteditable="true"]',
     threadHeader: 'div[role="main"] h2, div[role="main"] span[dir="auto"]',
   },
 };

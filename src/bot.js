@@ -3,8 +3,23 @@ const { handleCommand, checkAutoReply, games } = require('./commands');
 const { AIChat } = require('./ai');
 const db = require('./db');
 const path = require('path');
+const fs = require('node:fs/promises');
 const domReader = require('./dom-reader');
 const messageHandler = require('./message-handler');
+
+const ATTACHMENT_TYPES = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+  '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4', '.mp4': 'video/mp4', '.pdf': 'application/pdf',
+};
+const ATTACHMENT_LABEL_PREFIXES = ['Remove attachment:', 'Gỡ tệp đính kèm:', 'Xóa tệp đính kèm:'];
+const ATTACHMENT_REMOVERS = ATTACHMENT_LABEL_PREFIXES.map(prefix => `[aria-label^="${prefix}"]`).join(', ');
+
+function getThreadId(url) {
+  const address = new URL(url);
+  if (address.origin !== new URL(config.messengerUrl).origin) return null;
+  return address.pathname.match(/^\/messages\/(?:e2ee\/)?t\/(\d+)\/?$/)?.[1] || null;
+}
 
 // --- 1. CLASS RATE LIMITER (NAM O NGOAI CLASS BOT) ---
 class RateLimiter {
@@ -31,6 +46,7 @@ class Bot {
     this.ai = new AIChat();
     this.running = false;
     this.tabs = new Map();
+    this.pendingTabs = new Map();
     this.checkpoints = db.load('checkpoints', {}); 
     
     // KHOI TAO RATE LIMITER (Chuan)
@@ -40,10 +56,7 @@ class Bot {
     this.startTime = Date.now() - 5000; 
     
     // Set luu ID tin nhan da xu ly
-    this.processedMsgIds = new Set();
-    
-    // RAM chong hut tin (Logic cu van giu de tuong thich)
-    this.processedCheckpoints = new Map();
+    this.processedMsgIds = new Map();
 
     // Queue tin nhan cho async replier
     this.messageQueue = [];
@@ -54,22 +67,37 @@ class Bot {
   }
 
   // Ghi nho text vua gui (chong loop tu-reply)
-  rememberSent(text) {
+  rememberSent(threadId, text) {
     if (!text) return;
-    this.recentSent.push(text.trim());
+    this.recentSent.push({ threadId, text: text.trim() });
     while (this.recentSent.length > 40) this.recentSent.shift();
   }
 
-  wasRecentlySent(text) {
+  wasRecentlySent(threadId, text) {
     if (!text) return false;
     const t = text.trim();
     if (t.length < 2) return false;
-    return this.recentSent.some(s => s === t || s.startsWith(t) || t.startsWith(s));
+    return this.recentSent.some(sent => sent.threadId === threadId && sent.text === t);
+  }
+
+  hasSeen(threadId, msg) {
+    return this.processedMsgIds.get(threadId)?.has(this.generateMsgHash(msg));
+  }
+
+  markSeen(threadId, msg) {
+    let seen = this.processedMsgIds.get(threadId);
+    if (!seen) {
+      seen = new Set();
+      this.processedMsgIds.set(threadId, seen);
+    }
+    seen.add(this.generateMsgHash(msg));
+    if (seen.size > 120) seen.delete(seen.values().next().value);
   }
 
   // Luu checkpoint: tin nhan cuoi cung da xu ly trong thread
   saveCheckpoint(threadId, msg) {
     this.checkpoints[threadId] = {
+      messageId: msg.messageId,
       text: msg.text,
       sender: msg.sender,
       senderId: msg.senderId || null,
@@ -89,93 +117,52 @@ class Bot {
   }
 
   // Mo tab moi cho 1 thread
-  async openTab(threadId, threadName, threadUrl = null) {
-    if (this.tabs.has(threadId)) return this.tabs.get(threadId);
+  async openTab(threadId, threadName, threadUrl = null, skipHistory = false) {
 
-    console.log(`[Bot] Mo tab moi: ${threadName} (${threadId})`);
+    console.log(`[Bot] Mo tab moi: ${threadName}`);
+    let finalUrl = new URL(threadUrl || `t/${threadId}`, config.messengerUrl);
+    if (/^\/(?:e2ee\/)?t\//.test(finalUrl.pathname)) {
+      finalUrl = new URL(`${finalUrl.pathname.slice(1)}${finalUrl.search}`, config.messengerUrl);
+    }
+    if (getThreadId(finalUrl.href) !== threadId) throw new Error('URL khong khop cuoc tro chuyen');
     const page = await this.browser.newPage();
+    try {
+      await page.goto(finalUrl.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
+      const composer = await page.waitForSelector(config.selectors.messageInput, { timeout: 15000 });
+      await composer.dispose();
+      if (getThreadId(page.url()) !== threadId) throw new Error('Tab khong mo dung cuoc tro chuyen');
 
-    await page.evaluateOnNewDocument(() => {
-      Object.defineProperty(navigator, 'webdriver', { get: () => false });
-    });
-
-    // FIX: Xử lý URL an toàn, chống bị dính "https://...https://..."
-    let finalUrl = `https://www.messenger.com/t/${threadId}`;
-    if (threadUrl) {
-      finalUrl = threadUrl.startsWith('http') ? threadUrl : `https://www.messenger.com${threadUrl.startsWith('/') ? '' : '/'}${threadUrl}`;
-    }
-      
-    // Loop goto + cho den khi doc duoc tin nhan that su
-    for (let attempt = 1; attempt <= 10; attempt++) {
-      try {
-        await page.goto(finalUrl, { waitUntil: 'domcontentloaded', timeout: 5000 });
-      } catch (e) {
-        console.log(`[Bot] Tab ${threadName}: goto retry (${attempt})`);
-        await this.sleep(1000);
-        continue;
+      const roster = await domReader.readGroupMembers(page);
+      const isGroup = roster !== null;
+      const members = roster || [];
+      for (const member of members) if (member.id) this.updateUserRegistry(member.id, member.name);
+      if (isGroup) console.log(`[Bot] ${threadName}: xac minh ID ${members.filter(member => member.id).length}/${members.length} thanh vien`);
+      const messages = await domReader.readMessages(page, 30, members);
+      const checkpoint = this.getCheckpoint(threadId);
+      const checkpointIndex = checkpoint?.messageId
+        ? messages.findIndex(msg => msg.messageId === checkpoint.messageId) : -1;
+      for (const [index, msg] of messages.entries()) {
+        if (skipHistory || index <= checkpointIndex || !msg.timestamp || msg.timestamp < Math.max(this.startTime, Date.now() - 60000) - 60000) {
+          this.markSeen(threadId, msg);
+        }
       }
-      // Cho [role="article"] xuat hien (tin nhan) thay vi [role="row"] (sidebar)
-      const found = await page.waitForSelector('[role="main"] [role="article"]', { timeout: 5000 }).catch(() => null);
-      if (found) break;
-      console.log(`[Bot] Tab ${threadName}: cho DOM render... (${attempt})`);
+
+      const tab = { page, threadId, name: threadName, url: finalUrl.href, isGroup, members, membersUpdatedAt: Date.now() };
+      this.tabs.set(threadId, tab);
+      console.log(`[Bot] Tab ${threadName}: init ${messages.length} tin, san sang nhan tin moi`);
+    } catch (err) {
+      await page.close().catch(() => {});
+      throw err;
     }
-    await this.sleep(2000);
-
-    const tabInfo = { page, threadId, name: threadName, isGroup: null };
-    this.tabs.set(threadId, tabInfo);
-
-    tabInfo.isGroup = await domReader.detectGroup(page);
-
-    const initMsgs = await domReader.readMessages(tabInfo.page, 30, threadId, tabInfo.isGroup);
-    const now = Date.now();
-    for (const msg of initMsgs) {
-      if (now - msg.timestamp > 60000) {
-        const hash = this.generateMsgHash(msg);
-        this.processedMsgIds.add(hash);
-      }
-    }
-    
-    if (!this.getCheckpoint(threadId) && initMsgs.length > 0) {
-      this.saveCheckpoint(threadId, initMsgs[initMsgs.length - 1]);
-    }
-    console.log(`[Bot] Tab ${threadName}: init ${initMsgs.length} tin, san sang nhan tin moi`);
-
-    return tabInfo;
   }
 
-  // Đăng ký chính tab đầu (mainPage) làm tab theo dõi cho thread đang mở sẵn.
-  // FB tự mở 1 cuộc trò chuyện ở cửa sổ chính -> nó bị đánh dấu ĐÃ ĐỌC nên
-  // scanUnreads không thấy -> nếu không đăng ký, tin mới ở thread đó KHÔNG ai reply.
-  async registerMainPageAsTab() {
-    try {
-      const url = this.mainPage.url();
-      const m = url.match(/\/t\/(\d+)/);
-      if (!m) { console.log('[Bot] Tab chính không mở cuộc trò chuyện nào, bỏ qua.'); return; }
-      const threadId = m[1];
-      if (this.tabs.has(threadId)) return;
-
-      const isGroup = await domReader.detectGroup(this.mainPage);
-      const name = await this.mainPage.evaluate(() => {
-        const h = document.querySelector('[role="main"] h2, [role="main"] h1');
-        return h ? h.innerText.split('\n')[0].trim() : null;
-      }).catch(() => null) || threadId;
-
-      const tabInfo = { page: this.mainPage, threadId, name, isGroup };
-      this.tabs.set(threadId, tabInfo);
-
-      // Đánh dấu tin cũ là đã xử lý (giống openTab) để không reply lại lịch sử
-      const initMsgs = await domReader.readMessages(this.mainPage, 30, threadId, isGroup);
-      const now = Date.now();
-      for (const msg of initMsgs) {
-        if (now - msg.timestamp > 60000) this.processedMsgIds.add(this.generateMsgHash(msg));
-      }
-      if (!this.getCheckpoint(threadId) && initMsgs.length > 0) {
-        this.saveCheckpoint(threadId, initMsgs[initMsgs.length - 1]);
-      }
-      console.log(`[Bot] Tab chính theo dõi: ${name} (${threadId}), init ${initMsgs.length} tin`);
-    } catch (e) {
-      console.log('[Bot] Loi dang ky tab chinh:', e.message);
-    }
+  scheduleTab({ id, name, url }, skipHistory = false) {
+    if (config.threadIds.length && !config.threadIds.includes(id)) return;
+    if (this.tabs.has(id) || this.pendingTabs.has(id)) return;
+    const pending = this.openTab(id, name, url, skipHistory)
+      .catch(err => console.log(`[Bot] Khong mo duoc tab ${name}: ${err.message}`))
+      .finally(() => this.pendingTabs.delete(id));
+    this.pendingTabs.set(id, pending);
   }
 
   // Dong tab
@@ -187,45 +174,65 @@ class Bot {
     }
   }
 
-  // Click nut Send trong composer (khong can dua tab ra truoc — hoat dong song song).
-  // Fallback: nhan Enter qua CDP (van per-tab, khong can focus he dieu hanh).
-  async clickSendButton(page) {
-    // CHI khop aria-label CHINH XAC cua nut Send trong composer (khong regex bua
-    // -> tranh click nham nut cua tin nhan cu chua chu "Gui"/"Send").
-    const clicked = await page.evaluate(() => {
-      const EXACT = ['Press enter to send', 'Press Enter to send', 'Send', 'Gửi', 'Nhấn Enter để gửi', 'Nhấn enter để gửi'];
-      for (const l of EXACT) {
-        const btn = document.querySelector(`[role="button"][aria-label="${l}"]`);
-        if (btn) { btn.click(); return true; }
-      }
+  async clickSendButton(page, expectedUrl, expectedDraft = null, attachmentLabels = []) {
+    try {
+      const result = await page.waitForFunction((selector, url, draft, expectedLabels, attachments) => {
+        if (location.href !== url) return false;
+        const box = document.querySelector(selector);
+        if (!box || (draft !== null && box.innerText.trim() !== draft)) return false;
+        const composer = box.closest('[role="region"]') || box.closest('[role="main"]');
+        const previews = composer.querySelectorAll(attachments);
+        if (expectedLabels.length) {
+          if (previews.length !== 1 || !expectedLabels.includes(previews[0].getAttribute('aria-label'))) return false;
+        } else if (previews.length) return false;
+        const labels = ['Press enter to send', 'Press Enter to send', 'Send', 'Gửi', 'Nhấn Enter để gửi', 'Nhấn enter để gửi'];
+        for (const label of labels) {
+          const btn = composer?.querySelector(`[role="button"][aria-label="${label}"], button[aria-label="${label}"]`);
+          if (btn && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true' && btn.getClientRects().length) {
+            btn.click();
+            return true;
+          }
+        }
+        return false;
+      }, { polling: 100, timeout: 5000 }, config.selectors.messageInput, expectedUrl, expectedDraft, attachmentLabels, ATTACHMENT_REMOVERS);
+      await result.dispose();
+      return true;
+    } catch {
       return false;
-    }).catch(() => false);
-    return clicked;
+    }
   }
 
   // Gui tin nhan vao 1 tab — FRONT-LESS hoan toan (khong bringToFront, khong keyboard).
   // Chen text bang su kien 'paste' (Lexical xu ly, giu xuong dong + tieng Viet) roi click Send.
   // => Gui song song nhieu tab cung luc trong 1 cua so.
-  async sendMessage(page, text) {
+  async sendMessage(page, text, threadId) {
     try {
-      const ok = await page.evaluate((t) => {
-        const box = document.querySelector('[role="textbox"][contenteditable="true"]');
-        if (!box) return false;
+      const url = page.url();
+      const draft = text.trim();
+      if (config.threadIds.length && !config.threadIds.includes(threadId)) return false;
+      if (!threadId || getThreadId(url) !== threadId || !draft) return false;
+      const ok = await page.evaluate((selector, expectedUrl, t, attachments) => {
+        if (location.href !== expectedUrl) return false;
+        const box = document.querySelector(selector);
+        if (!box || box.innerText.trim() || box.closest('[role="region"]')?.querySelector(attachments)) return false;
         box.focus();
-        document.execCommand('selectAll', false, null);
-        document.execCommand('delete', false, null);
         const dt = new DataTransfer();
-        dt.setData('text/plain', String(t));
+        dt.setData('text/plain', t);
         box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
         return true;
-      }, text);
-      if (!ok) { console.log('[Bot] Khong tim thay o nhap tin'); return false; }
-
-      await this.sleep(180);
-      const sent = await this.clickSendButton(page);
-      await this.sleep(250);
-      if (sent) this.rememberSent(text);
-      return sent;
+      }, config.selectors.messageInput, url, draft, ATTACHMENT_REMOVERS);
+      if (!ok) return false;
+      const staged = await page.waitForFunction((selector, expectedUrl, t) =>
+        location.href === expectedUrl && document.querySelector(selector)?.innerText.trim() === t,
+      { polling: 100, timeout: 2500 }, config.selectors.messageInput, url, draft);
+      await staged.dispose();
+      if (!await this.clickSendButton(page, url, draft)) return false;
+      this.rememberSent(threadId, draft);
+      const cleared = await page.waitForFunction((selector, expectedUrl) =>
+        location.href === expectedUrl && document.querySelector(selector)?.innerText.trim() === '',
+      { polling: 100, timeout: 5000 }, config.selectors.messageInput, url);
+      await cleared.dispose();
+      return true;
     } catch (err) {
       console.log('[Bot] Loi gui tin:', err.message);
       return false;
@@ -233,38 +240,86 @@ class Bot {
   }
 
   // Gui file (anh, audio, video) qua Messenger
-  async sendFile(page, filePath) {
+  async sendFile(page, filePath, threadId) {
     try {
+      const url = page.url();
+      if (config.threadIds.length && !config.threadIds.includes(threadId)) return false;
+      if (!threadId || getThreadId(url) !== threadId) return false;
+      const info = await fs.stat(filePath);
+      if (!info.isFile() || info.size === 0 || info.size > 25 * 1024 * 1024) return false;
+      const file = await fs.readFile(filePath);
+      const name = path.basename(filePath);
+      const type = ATTACHMENT_TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream';
+      const labels = ATTACHMENT_LABEL_PREFIXES.map(prefix => `${prefix} ${name}`);
       // Tim input[type="file"] an trong DOM
       // Messenger co 1 hidden file input de upload attachments
-      let fileInput = await page.$('input[type="file"]');
+      const composer = await page.evaluateHandle((selector, expectedUrl, attachments) => {
+        if (location.href !== expectedUrl) return null;
+        const box = document.querySelector(selector);
+        const region = box?.closest('[role="region"]');
+        return region && !box.innerText.trim() && !region.querySelector(attachments) ? region : null;
+      }, config.selectors.messageInput, url, ATTACHMENT_REMOVERS);
+      const region = composer.asElement();
+      if (!region) {
+        await composer.dispose();
+        return false;
+      }
+      let fileInput = await region.$('input[type="file"]');
 
       if (!fileInput) {
         // Thu click nut attach truoc de trigger render file input
-        const attachBtn = await page.$('[aria-label="Attach file"], [aria-label="Đính kèm tệp"], [aria-label="Thêm tệp"]');
+        const attachBtn = await region.$('[aria-label^="Attach a file"], [aria-label="Attach file"], [aria-label="Đính kèm tệp"], [aria-label="Thêm tệp"]');
         if (attachBtn) {
           await attachBtn.click();
           await this.sleep(500);
-          fileInput = await page.$('input[type="file"]');
+          fileInput = await region.$('input[type="file"]');
+          await attachBtn.dispose();
         }
       }
 
+      await region.dispose();
       if (!fileInput) {
         console.log('[Bot] Khong tim thay file input!');
         return false;
       }
 
-      // Upload file
-      const absolutePath = path.resolve(filePath);
-      await fileInput.uploadFile(absolutePath);
-      await this.sleep(1500); // cho preview anh render
+      try {
+        // Messenger có thể đọc tệp sau khi nhấn Gửi, lúc tệp tạm đã được dọn.
+        const staged = await fileInput.evaluate((input, expectedUrl, filename, mime, encoded) => {
+          if (location.href !== expectedUrl || !input.isConnected) return false;
+          const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([bytes], filename, { type: mime }));
+          input.files = transfer.files;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        }, url, name, type, file.toString('base64'));
+        if (!staged) return false;
+      } finally {
+        await fileInput.dispose();
+      }
 
-      // Gui bang cach click nut Send (front-less, khong can chuyen tab)
-      await this.clickSendButton(page);
-      await this.sleep(600);
-
-      console.log(`[Bot] Da gui file: ${path.basename(filePath)}`);
-      return true;
+      let submitted = false;
+      try {
+        if (!await this.clickSendButton(page, url, '', labels)) return false;
+        const cleared = await page.waitForFunction((selector, expectedUrl, attachments, expectedLabels) => {
+          if (location.href !== expectedUrl) return false;
+          const region = document.querySelector(selector)?.closest('[role="region"]');
+          return region && ![...region.querySelectorAll(attachments)].some(button =>
+            expectedLabels.includes(button.getAttribute('aria-label')));
+        }, { polling: 100, timeout: 4000 }, config.selectors.messageInput, url, ATTACHMENT_REMOVERS, labels);
+        await cleared.dispose();
+        submitted = true;
+        console.log(`[Bot] Da chuyen tep vao hang gui: ${name}`);
+        return true;
+      } finally {
+        if (!submitted) await page.evaluate((selector, expectedUrl, attachments, expectedLabels) => {
+          if (location.href !== expectedUrl) return;
+          const region = document.querySelector(selector)?.closest('[role="region"]');
+          [...region?.querySelectorAll(attachments) || []].find(button =>
+            expectedLabels.includes(button.getAttribute('aria-label')))?.click();
+        }, config.selectors.messageInput, url, ATTACHMENT_REMOVERS, labels).catch(() => {});
+      }
     } catch (err) {
       console.log('[Bot] Loi gui file:', err.message);
       return false;
@@ -273,19 +328,27 @@ class Bot {
 
   // === REPLY WRAPPERS (delegate to dom-reader) ===
 
-  async replyToMessage(page, targetText, replyContent) {
-    const clicked = await domReader.replyToMessage(page, targetText, (ms) => this.sleep(ms));
+  async replyToMessage(page, targetText, replyContent, threadId) {
+    if (getThreadId(page.url()) !== threadId) return false;
+    const clicked = await domReader.replyToMessage(page, targetText);
     if (!clicked) {
-      return await this.sendMessage(page, `"${targetText.substring(0, 10)}..."\n${replyContent}`);
+      return await this.sendMessage(page, `"${targetText.substring(0, 10)}..."\n${replyContent}`, threadId);
     }
     console.log(`[Bot] Dang reply tin nhan: "${targetText.substring(0, 15)}..."`);
-    return await this.sendMessage(page, replyContent);
+    return await this.sendMessage(page, replyContent, threadId);
   }
 
-  async replyByMessageId(page, targetMid, content) {
-    const clicked = await domReader.replyByMessageId(page, targetMid, (ms) => this.sleep(ms));
+  async replyByMessageId(page, targetMid, content, threadId) {
+    if (getThreadId(page.url()) !== threadId) return false;
+    const clicked = await domReader.replyByMessageId(page, targetMid);
     if (!clicked) return false;
-    return await this.sendMessage(page, content);
+    return await this.sendMessage(page, content, threadId);
+  }
+
+  async reactToMessage(page, targetText, emoji, threadId) {
+    if (!threadId || getThreadId(page.url()) !== threadId) return false;
+    if (config.threadIds.length && !config.threadIds.includes(threadId)) return false;
+    return await domReader.reactToMessage(page, targetText, emoji);
   }
 
   findNewMessages(messages, threadId) {
@@ -300,19 +363,18 @@ class Bot {
       if (msg.isMe) continue;
 
       // 1b. Safety net: bo qua neu trung text bot vua gui (isMe co the sai khi FB doi UI)
-      if (this.wasRecentlySent(msg.text)) continue;
+      if (this.wasRecentlySent(threadId, msg.text)) continue;
 
       // 2. Loc tin rac/loop
       if (msg.text.startsWith('Rep #')) continue;
 
       // 3. Check thoi gian — qua cu thi DUNG (break) vi tin cu hon chac chan da xu ly
-      if (now - msg.timestamp > TIME_LIMIT) break; 
+      if (msg.timestamp && now - msg.timestamp > TIME_LIMIT) continue;
       
       // 4. Check hash — dung CONTINUE thay vi BREAK
       // Truoc day dung break -> gap 1 tin da xu ly la bo het tin phia truoc
       // Gio dung continue -> chi bo tin do, van check tiep cac tin khac
-      const hash = this.generateMsgHash(msg);
-      if (this.processedMsgIds.has(hash)) continue;
+      if (this.hasSeen(threadId, msg)) continue;
 
       newMsgs.push(msg);
     }
@@ -354,11 +416,11 @@ class Bot {
     while (this.running) {
       try {
         // 1. Quet sidebar tim thread chua doc
-        const unreads = await domReader.scanUnreads(this.mainPage);
+        const sidebar = this.mainPage.isClosed()
+          ? [...this.tabs.values()].find(tab => !tab.page.isClosed())?.page : this.mainPage;
+        const unreads = sidebar ? await domReader.scanUnreads(sidebar, config.threadIds) : [];
         for (const thread of unreads) {
-          if (!this.tabs.has(thread.id)) {
-            await this.openTab(thread.id, thread.name, thread.url);
-          }
+          this.scheduleTab(thread);
         }
 
         // 2. Check lottery/duel auto-expiry cho moi thread co session
@@ -368,8 +430,7 @@ class Bot {
             if (result) {
               const tab = this.tabs.get(threadId);
               if (tab && !tab.page.isClosed()) {
-                await this.sendMessage(tab.page, result);
-                console.log(`[Bot] Lottery expired in ${tab.name}, sent result`);
+                this.messageQueue.push({ threadId, tab, notice: result });
               }
             }
           }
@@ -380,18 +441,23 @@ class Bot {
             games.sessions.delete(threadId);
             const tab = this.tabs.get(threadId);
             if (tab && !tab.page.isClosed()) {
-              await this.sendMessage(tab.page, `⚔️ Thách đấu hết hạn! Hoàn ${challenger.bet} xu cho ${games.economy.getDisplayName(challenger.id)}.`);
+              const notice = `⚔️ Thách đấu hết hạn! Hoàn ${challenger.bet} xu cho ${games.economy.getDisplayName(challenger.id)}.`;
+              this.messageQueue.push({ threadId, tab, notice });
             }
           }
         }
 
         // 3. Doc tin nhan tu tat ca tab dang mo
-        for (const [threadId, tab] of this.tabs) {
-          if (tab.page.isClosed()) { this.tabs.delete(threadId); continue; }
-
+        await Promise.all(Array.from(this.tabs, async ([threadId, tab]) => {
+          if (tab.page.isClosed() || getThreadId(tab.page.url()) !== threadId) {
+            this.tabs.delete(threadId);
+            if (config.threadIds.includes(threadId)) this.scheduleTab({ id: threadId, name: tab.name, url: tab.url }, true);
+            return;
+          }
           try {
-            const messages = await domReader.readMessages(tab.page, 30, threadId, tab.isGroup);
-            if (!messages.length) { if (process.env.DEBUG_READ) console.log(`[R] ${tab.name}: 0 msgs`); continue; }
+            const messages = await domReader.readMessages(tab.page, 30, tab.members);
+            if (getThreadId(tab.page.url()) !== threadId) return;
+            if (!messages.length) { if (process.env.DEBUG_READ) console.log(`[R] ${tab.name}: 0 msgs`); return; }
 
             // DBG: log 2 tin cuoi (chi khi DEBUG_READ=1)
             if (process.env.DEBUG_READ) {
@@ -401,32 +467,25 @@ class Bot {
             }
 
             const newMsgs = this.findNewMessages(messages, threadId);
-            if (!newMsgs.length) continue;
+            if (!newMsgs.length) return;
 
             // Day vao queue
             for (const msg of newMsgs) {
               this.messageQueue.push({ msg, threadId, tab });
               // Danh dau da thay de khong queue lai
-              const hash = this.generateMsgHash(msg);
-              this.processedMsgIds.add(hash);
-            }
-
-            // Don dep processedMsgIds
-            while (this.processedMsgIds.size > 500) {
-              const first = this.processedMsgIds.values().next().value;
-              this.processedMsgIds.delete(first);
+              this.markSeen(threadId, msg);
             }
 
             console.log(`[Reader] ${tab.name}: +${newMsgs.length} tin moi (queue: ${this.messageQueue.length})`);
           } catch (tabErr) {
             console.log(`[Reader] Loi doc tab ${tab.name}: ${tabErr.message}`);
           }
-        }
+        }));
       } catch (err) {
         console.log('[Reader] Loi:', err.message);
       }
 
-      await this.sleep(1500);
+      await this.sleep(config.pollInterval);
     }
   }
 
@@ -457,27 +516,43 @@ class Bot {
   }
 
   // Xu ly 1 tin trong queue: sinh reply + gui (front-less)
-  async handleQueueItem({ msg, threadId, tab }) {
-    if (msg.timestamp && Date.now() - msg.timestamp > 5 * 60 * 1000) {
-      console.log(`[Replier] Skip (>5 phut): "${msg.text.substring(0, 20)}..."`);
+  async handleQueueItem({ msg, threadId, tab, notice }) {
+    if (tab.page.isClosed() || getThreadId(tab.page.url()) !== threadId) return;
+    if (notice) {
+      if (!await this.sendMessage(tab.page, notice, threadId)) console.log(`[Replier] Chua xac nhan gui thong bao @${tab.name}`);
       return;
     }
-    if (tab.page.isClosed()) return;
-
-    console.log(`[Replier] Xu ly: "${msg.text.substring(0, 30)}..." tu ${msg.sender} @${tab.name}`);
+    if (msg.timestamp && Date.now() - msg.timestamp > 5 * 60 * 1000) {
+      console.log(`[Replier] Bo qua tin cu @${tab.name}`);
+      return;
+    }
+    if (tab.isGroup && !msg.senderId && msg.text.startsWith('/') && Date.now() - tab.membersUpdatedAt > 120000) {
+      tab.membersUpdatedAt = Date.now();
+      const roster = await domReader.readGroupMembers(tab.page);
+      if (roster?.some(member => member.id)) {
+        tab.members = roster;
+        for (const member of roster) if (member.id) this.updateUserRegistry(member.id, member.name);
+        const latest = await domReader.readMessages(tab.page, 30, roster);
+        msg.senderId = latest.find(item => item.messageId === msg.messageId)?.senderId || null;
+      }
+    }
+    if (getThreadId(tab.page.url()) !== threadId) return;
+    msg.displayName = tab.members?.find(member => member.id === msg.senderId)?.name || msg.sender;
+    console.log(`[Replier] Xu ly tin moi @${tab.name}`);
     const reply = await this.processMessage(msg, threadId, tab.isGroup, tab.page);
 
-    if (reply && typeof reply === 'string') {
+    if (reply && typeof reply === 'string' && getThreadId(tab.page.url()) === threadId) {
       let quoted = false;
-      // Best-effort: reply-quote bang mid that (hover + click Reply). Khong bat buoc.
-      if (msg.messageId && !msg.messageId.startsWith('dom_') && !msg.messageId.startsWith('c_')) {
-        quoted = await domReader.replyByMessageId(tab.page, msg.messageId, (ms) => this.sleep(ms)).catch(() => false);
+      // Uu tien dung dong vua doc de van quote dung khi nhieu tin co cung noi dung.
+      quoted = await domReader.replyToReadMessage(tab.page, msg).catch(() => false);
+      if (!quoted && msg.messageId && !msg.messageId.startsWith('dom_') && !msg.messageId.startsWith('c_')) {
+        quoted = await domReader.replyByMessageId(tab.page, msg.messageId).catch(() => false);
       }
-      if (!quoted) {
-        quoted = await domReader.replyToMessage(tab.page, msg.text.substring(0, 30), (ms) => this.sleep(ms)).catch(() => false);
+      if (!quoted && msg.rowId === undefined) {
+        quoted = await domReader.replyToMessage(tab.page, msg.text).catch(() => false);
       }
-      await this.sendMessage(tab.page, reply);
-      console.log(`[Replier] Da ${quoted ? 'reply-quote' : 'gui'}: "${reply.substring(0, 40)}..." @${tab.name}`);
+      const sent = await this.sendMessage(tab.page, reply, threadId);
+      console.log(sent ? `[Replier] Da ${quoted ? 'reply-quote' : 'gui'} @${tab.name}` : `[Replier] Chua xac nhan gui @${tab.name}`);
     }
 
     this.markAsProcessed(threadId, msg);
@@ -488,19 +563,21 @@ class Bot {
     this.running = true;
     console.log('[Bot] Khoi dong Reader + Replier song song...');
 
-    // Đăng ký tab chính (thread đang mở sẵn) để không bỏ sót tin ở đó
-    await this.registerMainPageAsTab();
+    // Ghim thread đang mở vào tab riêng, để đổi chat ở tab chính không đổi đích gửi.
+    const mainUrl = this.mainPage.url();
+    const mainThreadId = getThreadId(mainUrl);
 
     // Scan sidebar lan dau, mo tab cho cac thread chua doc
     try {
-      const unreads = await domReader.scanUnreads(this.mainPage);
-      console.log(`[Bot] Tim thay ${unreads.length} thread chua doc.`);
+      const unreads = await domReader.scanUnreads(this.mainPage, config.threadIds);
+      console.log(`[Bot] Tim thay ${unreads.length} thread de theo doi.`);
       for (const thread of unreads) {
-        await this.openTab(thread.id, thread.name, thread.url);
+        this.scheduleTab(thread, true);
       }
     } catch (err) {
       console.log('[Bot] Loi init scan:', err.message);
     }
+    if (mainThreadId) this.scheduleTab({ id: mainThreadId, name: 'Trang đầu', url: mainUrl }, true);
 
     // Chay 2 loop song song
     await Promise.all([
@@ -532,7 +609,7 @@ class Bot {
         loopCount++;
 
         // 1. Doc tin nhan tu DOM (Lay 30 tin gan nhat)
-        const messages = await domReader.readMessages(tab.page, 30, threadId, tab.isGroup);
+        const messages = await domReader.readMessages(tab.page, 30, tab.members);
         if (!messages.length) break;
 
         // 2. Tim cac tin chua xu ly (Dung logic hash checkpoint rieng)
@@ -559,9 +636,9 @@ class Bot {
                 
                 if (typeof reply === 'string') {
                     // Thu reply truc tiep
-                    const sent = await this.replyToMessage(tab.page, msg.text, reply);
+                    const sent = await this.replyToMessage(tab.page, msg.text, reply, threadId);
                     // Neu reply that bai (nut reply an) -> gui tin thuong
-                    if (!sent) await this.sendMessage(tab.page, reply);
+                    if (!sent) await this.sendMessage(tab.page, reply, threadId);
                 }
             }
 
@@ -607,20 +684,7 @@ class Bot {
 
   // Danh dau tin nhan la da xu ly
   markAsProcessed(threadId, msg) {
-    if (!this.processedCheckpoints.has(threadId)) {
-      this.processedCheckpoints.set(threadId, new Set());
-    }
-    const set = this.processedCheckpoints.get(threadId);
-    const hash = this.generateMsgHash(msg);
-    set.add(hash);
-
-    // Don dep bo nho: Chi giu 50 tin gan nhat
-    if (set.size > 50) {
-      const first = set.values().next().value;
-      set.delete(first);
-    }
-    
-    // Dong thoi van luu checkpoint xuong DB de an toan khi restart
+    this.markSeen(threadId, msg);
     this.saveCheckpoint(threadId, msg);
   }
 }

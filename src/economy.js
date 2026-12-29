@@ -55,15 +55,15 @@ class Economy {
     ].filter(([, nm]) => nm);
 
     // 1. Khop chinh xac (sau khi bo dau)
-    for (const [id, nm] of entries) {
-      if (this._norm(nm) === q) return id;
-    }
+    const exact = new Set(entries.filter(([, name]) => this._norm(name) === q).map(([id]) => id));
+    if (exact.size) return exact.size === 1 ? exact.values().next().value : null;
     // 2. Khop mot phan: ten dang ky chua tu khoa, hoac nguoc lai (>= 2 ky tu)
     if (q.length >= 2) {
-      for (const [id, nm] of entries) {
-        const n = this._norm(nm);
-        if (n.includes(q) || q.includes(n)) return id;
-      }
+      const partial = new Set(entries.filter(([, name]) => {
+        const normalized = this._norm(name);
+        return normalized && (normalized.includes(q) || q.includes(normalized));
+      }).map(([id]) => id));
+      if (partial.size === 1) return partial.values().next().value;
     }
     return null;
   }
@@ -262,16 +262,13 @@ class Economy {
   }
 
   top() {
-    const entries = Object.values(this.players)
-      .map(p => ({ name: p.displayName || p.id, total: p.xu + p.bank, level: p.level }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 10);
+    const entries = this.getTop(10);
 
     if (entries.length === 0) return 'Chưa có ai chơi!';
 
     let msg = '🏆 TOP GIÀU NHẤT:\n';
-    entries.forEach((e, i) => {
-      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
+    entries.forEach(e => {
+      const medal = ['🥇', '🥈', '🥉'][e.rank - 1] || `${e.rank}.`;
       msg += `${medal} ${e.name} - ${e.total} xu (Lv.${e.level})\n`;
     });
     return msg;
@@ -379,24 +376,29 @@ class Economy {
     return { ok: false, caught: true, fine, pct: Math.round(finePct * 100), xu: p.xu };
   }
 
-  // Danh sách xếp hạng có cấu trúc (để render ảnh leaderboard)
-  getTop(n = 8) {
-    return Object.values(this.players)
-      .map(p => ({ id: p.id, name: p.displayName || p.id, total: (p.xu || 0) + (p.bank || 0), level: p.level || 1 }))
-      // Bỏ tài khoản chưa có tên hiển thị (name toàn số = ID trần)
-      .filter(p => p.name && !/^\d+$/.test(p.name) && p.name !== 'test123')
+  rankedPlayers() {
+    return Object.entries(this.players)
+      .flatMap(([id, player]) => {
+        if (!player || typeof player !== 'object') return [];
+        if (player.id != null && (!['string', 'number'].includes(typeof player.id) || String(player.id) !== id)) return [];
+        const name = [player.displayName, this.users[id]?.name].find(value =>
+          typeof value === 'string' && value.trim() && !/^\d+$|^test123$/.test(value.trim()));
+        if (!name) return [];
+        const total = (Number(player.xu) || 0) + (Number(player.bank) || 0);
+        if (!Number.isFinite(total)) return [];
+        return [{ id, name, total, level: player.level || 1 }];
+      })
       .sort((a, b) => b.total - a.total)
-      .slice(0, n)
       .map((p, i) => ({ ...p, rank: i + 1 }));
+  }
+
+  getTop(n = 8) {
+    return this.rankedPlayers().slice(0, n);
   }
 
   // Thứ hạng theo tổng tài sản (ví + bank). Trả về số thứ tự (1 = giàu nhất) hoặc null.
   getRank(id) {
-    const sorted = Object.values(this.players)
-      .map(p => ({ id: p.id, total: (p.xu || 0) + (p.bank || 0) }))
-      .sort((a, b) => b.total - a.total);
-    const idx = sorted.findIndex(p => p.id === id);
-    return idx === -1 ? null : idx + 1;
+    return this.rankedPlayers().find(player => player.id === id)?.rank ?? null;
   }
 
   recordGame(id, won) {

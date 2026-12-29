@@ -92,7 +92,7 @@ QUY TẮC:
   // Auto-detect model dang load trong LM Studio
   async detectModel() {
     try {
-      const response = await fetch(this.getApiUrl() + '/models');
+      const response = await fetch(this.getApiUrl() + '/models', { signal: AbortSignal.timeout(5000) });
       if (response.ok) {
         const data = await response.json();
         const models = data.data || [];
@@ -129,6 +129,7 @@ QUY TẮC:
         method: 'POST',
         headers: this.authHeaders(),
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(45000),
       });
 
       if (!response.ok) {
@@ -205,11 +206,14 @@ QUY TẮC:
   async checkHealth() {
     try {
       if (this.useDeepSeek) {
-        const r = await fetch(config.deepseekUrl.replace(/\/$/, '') + '/models', { headers: this.authHeaders() });
+        const r = await fetch(config.deepseekUrl.replace(/\/$/, '') + '/models', {
+          headers: this.authHeaders(),
+          signal: AbortSignal.timeout(5000),
+        });
         if (r.ok) { const d = await r.json(); return { online: true, models: (d.data || []).map(m => m.id) }; }
         return { online: false, models: [] };
       }
-      const response = await fetch(this.getApiUrl() + '/models');
+      const response = await fetch(this.getApiUrl() + '/models', { signal: AbortSignal.timeout(5000) });
       if (response.ok) {
         const data = await response.json();
         const models = data.data || [];

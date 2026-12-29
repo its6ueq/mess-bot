@@ -6,6 +6,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { randomUUID } = require('node:crypto');
 
 const BG_PATH = path.join(__dirname, '..', 'assets', 'card-bg.png');
 
@@ -98,11 +99,16 @@ async function renderCard(browser, data, outPath) {
   const page = await browser.newPage();
   try {
     await page.setViewport({ width: 1000, height: 380, deviceScaleFactor: 2 });
-    await page.setContent(buildHtml(data), { waitUntil: 'networkidle0', timeout: 15000 });
-    // Đợi avatar (nếu có) load xong tối đa 3s
-    await new Promise(r => setTimeout(r, data.avatar ? 800 : 100));
+    await page.setContent(buildHtml(data), { waitUntil: 'domcontentloaded', timeout: 15000 });
+    if (data.avatar) {
+      await page.evaluate(async () => {
+        const avatar = document.querySelector('.ava-img');
+        if (!avatar) return;
+        await Promise.race([avatar.decode().catch(() => {}), new Promise(resolve => setTimeout(resolve, 1000))]);
+      });
+    }
     const el = await page.$('#card');
-    const file = outPath || path.join(os.tmpdir(), `card_${data.id || 'x'}_${Date.now()}.png`);
+    const file = outPath || path.join(os.tmpdir(), `card_${randomUUID()}.png`);
     await el.screenshot({ path: file });
     return file;
   } finally {

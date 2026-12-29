@@ -8,6 +8,7 @@ const config = require('../config');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { randomUUID } = require('node:crypto');
 const { handleCommand, checkAutoReply, games, resolveTarget } = require('./commands');
 
 // Bot có bị nhắc tới (tag) trong tin không?
@@ -28,7 +29,7 @@ function stripBotMention(msg) {
 
 // Tải 1 URL (vd ảnh đại diện) về file tạm để gửi qua sendFile
 async function downloadToTemp(url, name) {
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
   if (!res.ok) return null;
   const buf = Buffer.from(await res.arrayBuffer());
   const fp = path.join(os.tmpdir(), name);
@@ -93,30 +94,24 @@ function sanitize(text) {
  * @returns {string|null} Reply text
  */
 async function processMessage(msg, threadId, isGroup, tabPage, bot) {
-  // Resolve senderId:
-  // 1. Tu DOM extraction (msg.senderId)
-  // 2. DM: threadId = userId
-  // 3. Group: tim trong registry theo ten
-  // 4. Fallback: dung ten lam key tam thoi
-  let senderId = msg.senderId;
-  if (!senderId && !isGroup) {
-    senderId = threadId; // DM: threadId = userId
-  }
-  if (!senderId && msg.sender && msg.sender !== 'User') {
-    // Group: tim ID tu registry theo ten
-    const foundId = games.economy.findIdByName(msg.sender);
-    if (foundId) senderId = foundId;
-  }
+  const senderId = msg.senderId || (isGroup ? null : threadId);
+  const senderName = msg.displayName || msg.sender;
+  const parsed = parseMessage(sanitize(msg.text), isGroup);
+  const cmd = parsed.command?.toLowerCase();
+  const leaderboard = ['top', 'bxh', 'leaderboard', 'lb'].includes(cmd);
   if (!senderId) {
-    // Fallback cuoi: dung ten lam key tam (se duoc merge khi co ID that)
-    senderId = msg.sender || 'Unknown';
+    if (!parsed.isCommand || !cmd) return null;
+    if (leaderboard || ['ping', 'p', 'help', 'myid', 'id'].includes(cmd)) {
+      return handleCommand(cmd, parsed.args, { sender: senderName, senderId, threadId, isGroup });
+    }
+    return 'Chưa xác minh được ID người gửi. Bạn gửi lại lệnh riêng một tin để Messenger hiện ảnh đại diện nhé.';
   }
 
   // Update user registry
-  if (senderId && msg.sender && msg.sender !== 'Me' && msg.sender !== 'User') {
-    bot.updateUserRegistry(senderId, msg.sender);
+  if (senderName && senderName !== 'Me' && senderName !== 'User') {
+    bot.updateUserRegistry(senderId, senderName);
     // Cap nhat displayName trong economy
-    games.economy.getPlayer(senderId, msg.sender);
+    games.economy.getPlayer(senderId, senderName);
   }
 
   // Dang ky cac @mention (id that tu fiber) vao registry de /rob, /transfer, /duel...
@@ -143,11 +138,9 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
     }
   }
 
-  const parsed = parseMessage(sanitize(msg.text), isGroup);
-
   // ctx dung senderId thay vi sender name
   const ctx = {
-    sender: msg.sender,       // Display name (de hien thi)
+    sender: senderName,       // Display name (de hien thi)
     senderId: senderId,       // Facebook User ID (de luu DB)
     threadId,
     isGroup,
@@ -169,52 +162,71 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
 
   if (parsed.ignored) return null;
 
-  if (parsed.isCommand && parsed.command) {
-    const cmd = parsed.command.toLowerCase();
+  if (parsed.isCommand && cmd) {
+    if (['rob', 'cuop', 'cướp'].includes(cmd) && parsed.args.startsWith('@')) {
+      const normalize = value => value.replace(/[\u200b\u2060]/g, '').replace(/^@/, '').trim().normalize('NFC').toLowerCase();
+      const matching = new Set(ctx.mentions.filter(mention => /^\d+$/.test(mention.id || '') &&
+        typeof mention.name === 'string' && normalize(mention.name) === normalize(parsed.args)).map(mention => mention.id));
+      if (matching.size === 1) ctx.robTargetId = matching.values().next().value;
+      if (!ctx.robTargetId && tabPage && msg.rowId !== undefined) {
+        const domReader = require('./dom-reader');
+        const members = bot.tabs.get(threadId)?.members || [];
+        ctx.robTargetId = await domReader.readTaggedProfile(tabPage, msg, parsed.args);
+        if (ctx.robTargetId === null) return 'Chưa đọc được ID của người được tag. Dùng /rob <ID> để chọn đúng tài khoản.';
+        if (ctx.robTargetId && !games.economy.users[ctx.robTargetId]) {
+          const member = members.find(item => item.id === ctx.robTargetId);
+          games.economy.updateUser(ctx.robTargetId, member?.name || parsed.args.slice(1).trim());
+        }
+      }
+    }
 
     // Card ảnh: /level, /tiền, /rank -> render card PNG rồi gửi ảnh
     if (cmd === 'level' || cmd === 'lv' || cmd === 'tien' || cmd === 'tiền' ||
         cmd === 'rank' || cmd === 'hang' || cmd === 'hạng') {
       const card = require('./card');
-      const p = games.economy.getPlayer(senderId, msg.sender);
+      const p = games.economy.getPlayer(senderId);
       const data = {
         id: senderId,
-        name: p.displayName || msg.sender || 'Người chơi',
+        name: p.displayName || senderName || 'Người chơi',
         level: p.level, exp: p.exp, expNeed: (p.level || 1) * 100,
         xu: p.xu, bank: p.bank,
         gamesWon: p.gamesWon, gamesPlayed: p.gamesPlayed,
         rank: games.economy.getRank(senderId),
-        avatar: `https://graph.facebook.com/${senderId}/picture?width=400&height=400`,
+        avatar: /^\d+$/.test(senderId) ? `https://graph.facebook.com/${senderId}/picture?width=400&height=400` : null,
       };
       try {
         const file = await card.renderCard(bot.browser, data);
-        await bot.sendFile(tabPage, file);
-        return null; // đã gửi ảnh, không cần text
+        try {
+          if (await bot.sendFile(tabPage, file, threadId)) return null;
+        } finally {
+          await fs.promises.unlink(file).catch(() => {});
+        }
       } catch (e) {
         console.log('[Card] loi render:', e.message);
-        return `⭐ ${data.name}\nLevel ${data.level} (${data.exp}/${data.expNeed} EXP)\n💰 Ví: ${data.xu} xu | 🏦 Bank: ${data.bank} xu`;
       }
+      const rank = data.rank ? `\n🏆 Hạng #${data.rank}` : '';
+      return `⭐ ${data.name}\nLevel ${data.level} (${data.exp}/${data.expNeed} EXP)\n💰 Ví: ${data.xu} xu | 🏦 Bank: ${data.bank} xu${rank}`;
     }
 
     // Leaderboard ảnh: /top, /bxh, /leaderboard -> render PNG bảng xếp hạng + hạng người gửi
-    if (cmd === 'top' || cmd === 'bxh' || cmd === 'leaderboard' || cmd === 'lb') {
+    if (leaderboard) {
       const lb = require('./leaderboard');
-      const p = games.economy.getPlayer(senderId, msg.sender);
+      const ranked = games.economy.rankedPlayers();
       const data = {
-        top: games.economy.getTop(8),
-        me: {
-          id: senderId, name: p.displayName || msg.sender || 'Người chơi',
-          total: (p.xu || 0) + (p.bank || 0), level: p.level, rank: games.economy.getRank(senderId),
-        },
+        top: ranked.slice(0, 8),
+        me: ranked.find(player => player.id === senderId),
       };
       try {
         const file = await lb.renderLeaderboard(bot.browser, data);
-        await bot.sendFile(tabPage, file);
-        return null;
+        try {
+          if (await bot.sendFile(tabPage, file, threadId)) return null;
+        } finally {
+          await fs.promises.unlink(file).catch(() => {});
+        }
       } catch (e) {
         console.log('[LB] loi render:', e.message);
-        return games.economy.top(); // fallback text
       }
+      return games.economy.top();
     }
 
     // AI commands
@@ -230,8 +242,8 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
         ttsResult = await ttsResult;
       }
       if (ttsResult && typeof ttsResult === 'object' && ttsResult.file) {
-        await bot.sendFile(tabPage, ttsResult.file);
-        return ttsResult.text || null;
+        return await bot.sendFile(tabPage, ttsResult.file, threadId)
+          ? ttsResult.text || null : 'Chưa gửi được tệp giọng đọc.';
       }
       return ttsResult;
     }
@@ -254,7 +266,7 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
     if (cmd === 'tomtat' || cmd === 'summary') {
       const domReader = require('./dom-reader');
       const n = Math.min(50, Math.max(5, parseInt(parsed.args) || 25));
-      const msgs = await domReader.readMessages(tabPage, n, threadId, isGroup);
+      const msgs = await domReader.readMessages(tabPage, n);
       if (!msgs.length) return 'Không đọc được tin nhắn để tóm tắt.';
       const transcript = msgs.map(m => `${m.isMe ? 'Bot' : m.sender}: ${m.text}`).join('\n').substring(0, 6000);
       const sys = 'Bạn tóm tắt hội thoại. Tóm tắt ngắn gọn các ý chính bằng tiếng Việt theo gạch đầu dòng (dùng dấu -). Không dùng markdown.';
@@ -307,12 +319,16 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
       } else if (ctx.mentions && ctx.mentions[0]) {
         target = { id: ctx.mentions[0].id, displayName: ctx.mentions[0].name };
       }
+      if (!/^\d+$/.test(target.id)) return 'Chưa có ID Facebook của người này.';
       try {
         const url = `https://graph.facebook.com/${target.id}/picture?width=800&height=800`;
-        const fp = await downloadToTemp(url, `avt_${target.id}.jpg`);
+        const fp = await downloadToTemp(url, `avt_${randomUUID()}.jpg`);
         if (!fp) return 'Không tải được ảnh đại diện.';
-        await bot.sendFile(tabPage, fp);
-        return null;
+        try {
+          return await bot.sendFile(tabPage, fp, threadId) ? null : 'Chưa gửi được ảnh đại diện.';
+        } finally {
+          await fs.promises.unlink(fp).catch(() => {});
+        }
       } catch (e) {
         console.log('[Avatar] loi:', e.message);
         return 'Lỗi khi lấy ảnh đại diện.';
@@ -322,7 +338,7 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
     // Debug
     if (cmd === 'debug' || cmd === 'bug') {
       const domReader = require('./dom-reader');
-      const msgs = await domReader.readMessages(tabPage, 10, threadId, isGroup);
+      const msgs = await domReader.readMessages(tabPage, 10);
       let r = `DEBUG (${msgs.length} tin):\n`;
       msgs.forEach((m, i) => r += `${i + 1}. [${m.isMe ? 'ME' : `${m.sender}(${m.senderId})`}] ${m.text.substring(0, 50)}\n`);
       r += `Thread: ${threadId} | Group: ${isGroup} | Tabs: ${bot.tabs.size}`;
