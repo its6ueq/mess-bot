@@ -12,13 +12,13 @@ const WEAPONS = [
     effect: null, effectDesc: '' },
   { id: 'WP2',  name: '⚔️ Kiếm Dài',       rarity: RARITY.UNCOMMON,
     stats: { atk: 12, atkPen: 3 },
-    effect: 'bleed', effectDesc: '🩸 Chảy máu (3% HP/lượt, 3 lượt)' },
+    effect: 'bleed', effectDesc: '🩸 Chảy máu (3% máu mỗi lượt, 3 lượt)' },
   { id: 'WP3',  name: '🔥 Kiếm Lửa',       rarity: RARITY.RARE,
     stats: { atk: 20, atkPen: 5 },
-    effect: 'burn', effectDesc: '🔥 Thiêu đốt (5% HP/lượt, 2 lượt)' },
+    effect: 'burn', effectDesc: '🔥 Thiêu đốt (5% máu mỗi lượt, 2 lượt)' },
   { id: 'WP4',  name: '💀 Lưỡi Hái',        rarity: RARITY.EPIC,
     stats: { atk: 35, atkPen: 10, crit: 0.10 },
-    effect: 'execute', effectDesc: '💀 Hành quyết (x2 dmg nếu <20% HP)' },
+    effect: 'execute', effectDesc: '💀 Hành quyết (gấp đôi sát thương khi mục tiêu còn dưới 20% máu)' },
 
   // ======================== AP WEAPONS ========================
   { id: 'WP5',  name: '🪄 Gậy Phép',        rarity: RARITY.COMMON,
@@ -29,10 +29,10 @@ const WEAPONS = [
     effect: 'silence', effectDesc: '🤐 Câm lặng (vô hiệu hiệu ứng 1 lượt)' },
   { id: 'WP7',  name: '❄️ Trượng Băng',     rarity: RARITY.RARE,
     stats: { ap: 20, magPen: 5 },
-    effect: 'slow', effectDesc: '❄️ Đóng băng (-30% SPD, 2 lượt)' },
+    effect: 'slow', effectDesc: '❄️ Đóng băng (giảm 30% tốc độ, 2 lượt)' },
   { id: 'WP8',  name: '⚡ Trượng Sấm',      rarity: RARITY.EPIC,
     stats: { ap: 35, magPen: 10 },
-    effect: 'chain', effectDesc: '⚡ Sấm dây chuyền (30% dmg lan 2 mục tiêu)' },
+    effect: 'chain', effectDesc: '⚡ Sấm dây chuyền (lan 30% sát thương sang hai mục tiêu)' },
 
   // ======================== TANK WEAPONS ========================
   { id: 'WP9',  name: '🛡️ Khiên Gỗ',       rarity: RARITY.COMMON,
@@ -43,10 +43,10 @@ const WEAPONS = [
     effect: 'taunt', effectDesc: '🛡️ Khiêu khích (hút đòn 1 lượt)' },
   { id: 'WP11', name: '💎 Giáp Kim Cương',   rarity: RARITY.RARE,
     stats: { def: 20, mr: 10, hp: 50 },
-    effect: 'reflect', effectDesc: '💎 Phản dame (phản 10% dmg nhận)' },
+    effect: 'reflect', effectDesc: '💎 Phản đòn (phản 10% sát thương nhận vào)' },
   { id: 'WP12', name: '👑 Vương Miện',        rarity: RARITY.EPIC,
     stats: { def: 15, mr: 15, hp: 80, atk: 5, ap: 5 },
-    effect: 'aura', effectDesc: '👑 Hào quang (+10% toàn bộ stat cả team)' },
+    effect: 'aura', effectDesc: '👑 Hào quang (tăng 10% mọi chỉ số của cả đội)' },
 
   // ======================== CRIT WEAPONS ========================
   { id: 'WP15', name: '🏹 Cung Tốc Độ',      rarity: RARITY.UNCOMMON,
@@ -59,10 +59,10 @@ const WEAPONS = [
   // ======================== HYBRID / UTILITY ========================
   { id: 'WP13', name: '💍 Nhẫn Máu',         rarity: RARITY.RARE,
     stats: { atk: 10, hp: 30 },
-    effect: 'lifesteal', effectDesc: '💍 Hút máu (hồi 10% dmg gây ra)' },
+    effect: 'lifesteal', effectDesc: '💍 Hút máu (hồi máu bằng 10% sát thương gây ra)' },
   { id: 'WP14', name: '🌀 Áo Choàng Ma',     rarity: RARITY.RARE,
     stats: { def: 8, mr: 8, spd: 10 },
-    effect: 'dodge', effectDesc: '🌀 Né tránh (12% dodge)' },
+    effect: 'dodge', effectDesc: '🌀 Né tránh (12% cơ hội né đòn)' },
 ];
 
 // Weapon drop rates from crates (by rarity)

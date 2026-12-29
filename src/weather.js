@@ -144,7 +144,7 @@ async function getWeather(place) {
     msg += `\nNguồn: Open-Meteo`;
     return msg;
   } catch (e) {
-    console.log('[Weather] loi:', e.message);
+    console.log('[Thời tiết] Lỗi:', e.message);
     return 'Lỗi khi tra thời tiết. Thử lại sau nhé!';
   }
 }

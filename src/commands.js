@@ -79,18 +79,18 @@ register('setrule', {
   admin: true,
   handler: (args) => {
     const m = args.match(/^(\S+)\s+(.+)$/);
-    if (!m) return '/setrule <trigger> <response>';
+    if (!m) return '/setrule <từ khóa> <câu trả lời>';
     config.setRule(m[1], m[2]);
-    return `Rule: "${m[1]}" -> "${m[2]}"`;
+    return `Quy tắc: "${m[1]}" -> "${m[2]}"`;
   },
 });
 
 register('delrule', {
   admin: true,
   handler: (args) => {
-    if (!args) return '/delrule <trigger>';
+    if (!args) return '/delrule <từ khóa>';
     config.deleteRule(args.trim());
-    return `Xoa rule: "${args.trim()}"`;
+    return `Đã xóa quy tắc: "${args.trim()}"`;
   },
 });
 
@@ -99,30 +99,30 @@ register('rules', {
   handler: () => {
     const r = config.rules;
     const e = Object.entries(r);
-    if (!e.length) return 'Chua co rule!';
-    return 'RULES:\n' + e.map(([t, r], i) => `${i + 1}. "${t}" -> "${r}"`).join('\n');
+    if (!e.length) return 'Chưa có quy tắc tự trả lời!';
+    return 'QUY TẮC TỰ TRẢ LỜI\n' + e.map(([t, r], i) => `${i + 1}. "${t}" -> "${r}"`).join('\n');
   },
 });
 
 register('addadmin', {
   admin: true,
   handler: (args) => {
-    if (!args) return '/addadmin @ten hoac /addadmin ID';
+    if (!args) return '/addadmin @tên hoặc /addadmin ID';
     const target = resolveTarget(args.trim());
-    if (!target) return `Khong tim thay user "${args.trim()}"! Ho can tuong tac voi bot truoc.`;
+    if (!target) return `Không tìm thấy người dùng "${args.trim()}"! Họ cần tương tác với bot trước.`;
     config.addAdmin(target.id);
-    return `+Admin: ${target.displayName} (${target.id})`;
+    return `Đã thêm quản trị viên: ${target.displayName} (${target.id})`;
   },
 });
 
 register('removeadmin', {
   admin: true,
   handler: (args) => {
-    if (!args) return '/removeadmin @ten hoac /removeadmin ID';
+    if (!args) return '/removeadmin @tên hoặc /removeadmin ID';
     const target = resolveTarget(args.trim());
-    if (!target) return `Khong tim thay user "${args.trim()}"!`;
+    if (!target) return `Không tìm thấy người dùng "${args.trim()}"!`;
     config.removeAdmin(target.id);
-    return `-Admin: ${target.displayName} (${target.id})`;
+    return `Đã gỡ quản trị viên: ${target.displayName} (${target.id})`;
   },
 });
 
@@ -130,8 +130,8 @@ register('admins', {
   admin: true,
   handler: () => {
     const l = config.admins;
-    if (!l.length) return 'Chua co admin!';
-    return 'ADMINS:\n' + l.map((id, i) => {
+    if (!l.length) return 'Chưa có quản trị viên!';
+    return 'QUẢN TRỊ VIÊN\n' + l.map((id, i) => {
       const name = G.economy.getDisplayName(id);
       return `${i + 1}. ${name} (${id})`;
     }).join('\n');
@@ -140,26 +140,26 @@ register('admins', {
 
 register('shutdown', {
   admin: true,
-  handler: () => { setTimeout(() => process.exit(0), 1000); return 'Bot dang tat...'; },
+  handler: () => { setTimeout(() => process.exit(0), 1000); return 'Bot đang tắt…'; },
 });
 
 register('say', {
   admin: true,
-  handler: (args) => args || '/say <text>',
+  handler: (args) => args || '/say <nội dung>',
 });
 
 register('status', {
   admin: true,
   handler: () => {
     const u = process.uptime();
-    return `STATUS:\nUptime: ${Math.floor(u/3600)}h ${Math.floor((u%3600)/60)}m\nRules: ${Object.keys(config.rules).length}\nAdmins: ${config.admins.length}\nPlayers: ${Object.keys(G.economy.players).length}`;
+    return `TRẠNG THÁI\nThời gian hoạt động: ${Math.floor(u/3600)}h ${Math.floor((u%3600)/60)}m\nQuy tắc: ${Object.keys(config.rules).length}\nQuản trị viên: ${config.admins.length}\nNgười chơi: ${Object.keys(G.economy.players).length}`;
   },
 });
 
 register('addxu', {
   admin: true,
   handler: (args) => {
-    if (!args) return '/addxu @ten so\nVD: /addxu @Nguyen Duy 1000';
+    if (!args) return '/addxu @tên <số xu>\nVí dụ: /addxu @Nguyễn Duy 1000';
 
     const trimmed = args.trim();
     const nameFirst = trimmed.match(/^@?(.+?)\s+(\d+)$/);
@@ -175,11 +175,11 @@ register('addxu', {
       amount = parseInt(moneyFirst[1]);
       targetStr = moneyFirst[2];
     } else {
-      return 'Cu phap: /addxu @ten so_xu';
+      return 'Cú pháp: /addxu @tên <số xu>';
     }
 
     const target = resolveTarget(targetStr);
-    if (!target) return `Khong tim thay user "${targetStr}"! Ho can tuong tac voi bot truoc.`;
+    if (!target) return `Không tìm thấy người dùng "${targetStr}"! Họ cần tương tác với bot trước.`;
 
     G.economy.addXu(target.id, amount);
     return `+${amount} xu cho ${target.displayName} (${target.id})`;
@@ -189,19 +189,19 @@ register('addxu', {
 register('setxu', {
   admin: true,
   handler: (args) => {
-    if (!args) return '/setxu @ten so_xu';
+    if (!args) return '/setxu @tên <số xu>';
     const trimmed = args.trim();
     const nameFirst = trimmed.match(/^@?(.+?)\s+(\d+)$/);
-    if (!nameFirst) return 'Cu phap: /setxu @ten so_xu';
+    if (!nameFirst) return 'Cú pháp: /setxu @tên <số xu>';
 
     const target = resolveTarget(nameFirst[1]);
-    if (!target) return `Khong tim thay user "${nameFirst[1]}"!`;
+    if (!target) return `Không tìm thấy người dùng "${nameFirst[1]}"!`;
 
     const amount = parseInt(nameFirst[2]);
     const p = G.economy.getPlayer(target.id);
     p.xu = amount;
     G.economy._save();
-    return `Set ${target.displayName} xu = ${amount}`;
+    return `Đã đặt số dư ví của ${target.displayName} thành ${amount} xu.`;
   },
 });
 
@@ -214,72 +214,72 @@ register('help', {
 
     // /help <game> - chi tiet tung game
     const gameHelp = {
-      xoso: '🎰 XO SO (LOTTERY)\n\n' +
-        'Choi nhieu nguoi, 1 nguoi thang!\n\n' +
-        'CACH CHOI:\n' +
-        '1. /xoso <xu> - Bat dau xo so (hoac tham gia)\n' +
-        '2. Nguoi khac go /xoso <xu> de tham gia\n' +
-        '3. Tu dong ket thuc sau 60 giay\n' +
-        '4. /xoso end - Nguoi bat dau ket thuc som\n\n' +
-        'LUAT:\n' +
-        '- Cuoc toi thieu: 10 xu\n' +
-        '- Can it nhat 2 nguoi choi\n' +
-        '- Nha cai lay 2% tien\n' +
-        '- 1 nguoi ngau nhien thang toan bo pot\n\n' +
-        'VD: /xoso 500 (dat 500 xu)',
+      xoso: '🎰 XỔ SỐ\n\n' +
+        'Nhiều người cùng chơi, một người thắng!\n\n' +
+        'Cách chơi\n' +
+        '1. /xoso <xu> - Bắt đầu xổ số hoặc tham gia\n' +
+        '2. Người khác gõ /xoso <xu> để tham gia\n' +
+        '3. Tự kết thúc sau 60 giây\n' +
+        '4. /xoso end - Người mở ván kết thúc sớm\n\n' +
+        'Luật chơi\n' +
+        '- Cược tối thiểu: 10 xu\n' +
+        '- Cần ít nhất 2 người chơi\n' +
+        '- Nhà cái lấy 2% tiền cược\n' +
+        '- Chọn ngẫu nhiên một người thắng quỹ thưởng\n\n' +
+        'Ví dụ: /xoso 500 (đặt 500 xu)',
       xs: null, // redirect
       wordle: '📝 WORDLE\n\n' +
-        '/wordle - Bat dau game\n' +
-        'Doan tu tieng Anh 5 chu cai trong 6 luot.\n' +
-        '🟩 = Dung vi tri | 🟨 = Sai vi tri | ⬛ = Khong co',
-      blackjack: '🃏 BLACKJACK (Xi Dach)\n\n' +
-        '/blackjack [xu] - Bat dau (mac dinh 50 xu)\n' +
-        'Go "hit" de rut bai, "stand" de dung.\n' +
-        'Gan 21 diem nhat thang!',
+        '/wordle - Bắt đầu ván\n' +
+        'Đoán từ tiếng Anh có 5 chữ cái trong 6 lượt.\n' +
+        '🟩 = Đúng vị trí | 🟨 = Sai vị trí | ⬛ = Không có trong từ',
+      blackjack: '🃏 XÌ DÁCH\n\n' +
+        '/blackjack [xu] - Bắt đầu (mặc định 50 xu)\n' +
+        'Gõ "hit" để rút bài, "stand" để dừng.\n' +
+        'Ai gần 21 điểm nhất sẽ thắng!',
       bj: null,
-      taixiu: '🎲 TAI XIU\n\n' +
-        '/taixiu <t/x> [xu] - Dat cuoc\n' +
-        't = tai (11-18), x = xiu (3-10)\n' +
-        'VD: /taixiu t 200',
+      taixiu: '🎲 TÀI XỈU\n\n' +
+        '/taixiu <t/x> [xu] - Đặt cược\n' +
+        't = tài (11–18), x = xỉu (3–10)\n' +
+        'Ví dụ: /taixiu t 200',
       tx: null,
-      baucua: '🦀 BAU CUA\n\n' +
-        '/baucua <con> [xu] - Dat cuoc\n' +
-        'Con: bau/cua/tom/ca/ga/nai\n' +
-        'VD: /baucua cua 100',
+      baucua: '🦀 BẦU CUA\n\n' +
+        '/baucua <con vật> [xu] - Đặt cược\n' +
+        'Chọn con vật bằng một mã sau: bau/cua/tom/ca/ga/nai\n' +
+        'Ví dụ: /baucua cua 100',
       bc: null,
-      slots: '🎰 MAY QUAY\n\n' +
-        '/slots [xu] - Quay (mac dinh 50 xu)\n' +
-        '3 hinh giong nhau = thang lon!',
-      rps: '✊ OAN TU TI\n\n' +
-        '/rps <k/b/bao> [xu] - Choi\n' +
-        'k = keo, b = bua, bao = bao\n' +
-        'VD: /rps k 100',
-      duel: '⚔️ DUEL (Thach dau)\n\n' +
-        '/duel @ten <xu> - Thach dau\n' +
-        'Doi thu go /accept de chap nhan\n' +
-        '/decline - Tu choi thach dau\n\n' +
-        'LUAT:\n' +
-        '- Moi nguoi duoc chia 1 la bai\n' +
-        '- Ai lon hon thang\n' +
-        '- Nha cai lay 2%\n' +
-        '- Tu dong huy sau 60s neu doi thu khong chap nhan',
-      coinflip: '🪙 COINFLIP PvP\n\n' +
-        '/cf @ten <xu> - Thach coin flip\n' +
-        'Doi thu go /accept de chap nhan\n' +
-        '/decline - Tu choi\n\n' +
-        'LUAT:\n' +
-        '- 50/50 sap/ngua\n' +
-        '- Nha cai lay 2%\n' +
-        'VD: /cf @Nguyen Duy 200',
+      slots: '🎰 MÁY QUAY\n\n' +
+        '/slots [xu] - Quay (mặc định 50 xu)\n' +
+        'Ba hình giống nhau sẽ trúng thưởng lớn!',
+      rps: '✊ OẲN TÙ TÌ\n\n' +
+        '/rps <k/b/bao> [xu] - Chơi\n' +
+        'k = kéo, b = búa, bao = bao\n' +
+        'Ví dụ: /rps k 100',
+      duel: '⚔️ THÁCH ĐẤU\n\n' +
+        '/duel @tên <xu> - Thách đấu\n' +
+        'Đối thủ gõ /accept để chấp nhận\n' +
+        '/decline - Từ chối thách đấu\n\n' +
+        'Luật chơi\n' +
+        '- Mỗi người được chia một lá bài\n' +
+        '- Ai có lá bài lớn hơn sẽ thắng\n' +
+        '- Nhà cái lấy 2%\n' +
+        '- Tự hủy sau 60 giây nếu đối thủ chưa chấp nhận',
+      coinflip: '🪙 ĐẤU TUNG ĐỒNG XU\n\n' +
+        '/cf @tên <xu> - Thách đấu tung đồng xu\n' +
+        'Đối thủ gõ /accept để chấp nhận\n' +
+        '/decline - Từ chối\n\n' +
+        'Luật chơi\n' +
+        '- Xác suất sấp hoặc ngửa đều là 50%\n' +
+        '- Nhà cái lấy 2%\n' +
+        'Ví dụ: /cf @Nguyễn Duy 200',
       cf: null,
-      rob: '🔫 ROB (Cuop xu)\n\n' +
+      rob: '🔫 CƯỚP XU\n\n' +
         '/rob @tên hoặc /rob <ID> để cướp xu\n\n' +
-        'LUAT:\n' +
-        '- 30% thanh cong, cuop 10-40% xu doi phuong\n' +
-        '- 70% bi bat, mat 20-40% xu cua minh lam phat\n' +
-        '- Nan nhan duoc 50% tien phat boi thuong\n' +
-        '- Cooldown 5 phut\n' +
-        '- Can it nhat 50 xu de di cuop',
+        'Luật chơi\n' +
+        '- 30% thành công, lấy 10–40% số xu của đối phương\n' +
+        '- 70% bị bắt, mất 20–40% số xu của mình để nộp phạt\n' +
+        '- Người bị cướp nhận 50% tiền phạt để bồi thường\n' +
+        '- Chờ 5 phút giữa hai lượt cướp\n' +
+        '- Cần ít nhất 50 xu để đi cướp',
       cuop: null,
     };
 
@@ -305,7 +305,7 @@ register('help', {
     msg += '/profile /balance - Xem hồ sơ, số dư\n';
     msg += '/deposit /withdraw - Gửi/rút ngân hàng\n';
     msg += '/transfer @tên <xu> - Chuyển xu\n';
-    msg += '/top /bxh /leaderboard - Bảng xếp hạng giàu nhất\n';
+    msg += '/top /bxh /leaderboard - Bảng xếp hạng tài sản\n';
     msg += '/robbank - Cướp ngân hàng (rủi ro)\n\n';
 
     msg += '--- Thú Cưng (OwO) ---\n';
@@ -319,16 +319,16 @@ register('help', {
     msg += '/zsell <id> - Bán thú\n';
     msg += '/halbum - Bộ sưu tập thú\n\n';
 
-    msg += '--- Game May Rủi ---\n';
+    msg += '--- Trò chơi may rủi ---\n';
     msg += '/wordle - Đoán chữ tiếng Anh\n';
     msg += '/blackjack [xu] - Xì dách\n';
     msg += '/taixiu <t/x> [xu] - Tài xỉu\n';
-    msg += '/baucua <con> [xu] - Bầu cua\n';
+    msg += '/baucua <con vật> [xu] - Bầu cua\n';
     msg += '/slots [xu] - Máy quay\n';
     msg += '/rps <k/b/bao> [xu] - Oẳn tù tì\n';
     msg += '/xoso [xu] - Xổ số (nhiều người)\n';
     msg += '/duel @tên [xu] - Thách đấu đánh bài\n';
-    msg += '/cf @tên [xu] - Tung đồng xu PvP\n';
+    msg += '/cf @tên [xu] - Đấu tung đồng xu\n';
     msg += '/rob @tên - Cướp xu người khác\n';
     msg += '/accept /decline - Nhận/từ chối thách đấu\n\n';
 
@@ -351,7 +351,7 @@ register('help', {
     msg += '/roast @tên - Cà khịa (Miku)\n';
     msg += '/khen @tên - Khen ngợi (Miku)\n';
     msg += '/tarot - Bói bài tarot (Miku)\n';
-    msg += '💬 Tag @Bot trong nhóm để trò chuyện với Miku\n\n';
+    msg += '💬 Gắn thẻ @Bot trong nhóm để trò chuyện với Miku\n\n';
 
     msg += '--- Khác ---\n';
     msg += '/dice /flip /d20 - Xúc xắc, tung xu\n';
@@ -361,14 +361,14 @@ register('help', {
     msg += '/endgame - Kết thúc game đang chơi\n\n';
 
     if (ctx.isGroup) {
-      msg += '💡 Trong nhóm: gõ lệnh bắt đầu bằng /  (VD: /daily)\n';
+      msg += '💡 Trong nhóm: gõ lệnh bắt đầu bằng /  (Ví dụ: /daily)\n';
     }
     msg += 'Gõ /help <tên game> để xem chi tiết.\n';
-    msg += 'VD: /help xoso, /help blackjack, /help rob\n';
-    msg += '⚡ Viết tắt: /p /dl /lam /pf /z /gem /wd /ck /tt ...';
+    msg += 'Ví dụ: /help xoso, /help blackjack, /help rob\n';
+    msg += '⚡ Lệnh viết tắt: /p /dl /lam /pf /z /gem /wd /ck /tt ...';
 
     if (isAdmin(ctx.senderId)) {
-      msg += '\n\n--- Admin ---\n';
+      msg += '\n\n--- Quản trị ---\n';
       msg += '/setrule /delrule /rules\n';
       msg += '/addadmin /removeadmin /admins\n';
       msg += '/say /status /shutdown\n';
@@ -380,7 +380,7 @@ register('help', {
 
 register('ping', {
   aliases: ['p'],
-  handler: () => `Pong! (${new Date().toLocaleTimeString('vi-VN')})`,
+  handler: () => `Bot đang hoạt động! (${new Date().toLocaleTimeString('vi-VN')})`,
 });
 
 register('myid', {
@@ -412,7 +412,7 @@ register('profile', {
     if (a?.trim()) {
       const target = resolveTarget(a.trim());
       if (target) return G.economy.profile(target.id);
-      return `Khong tim thay user "${a.trim()}"!`;
+      return `Không tìm thấy người dùng "${a.trim()}"!`;
     }
     return G.economy.profile(ctx.senderId);
   },
@@ -422,7 +422,7 @@ register('balance', {
   aliases: ['bal'],
   handler: (a, ctx) => {
     const b = G.economy.getBalance(ctx.senderId);
-    return `Vi: ${b.xu} xu\nBank: ${b.bank} xu\nTong: ${b.total} xu`;
+    return `Ví: ${b.xu} xu\nNgân hàng: ${b.bank} xu\nTổng: ${b.total} xu`;
   },
 });
 
@@ -444,7 +444,7 @@ register('top', {
 register('transfer', {
   aliases: ['ck', 'chuyen', 'give'],
   handler: (a, ctx) => {
-    if (!a) return 'Nhan /transfer @ten <so xu>\nVD: /transfer @Nguyen Duy 100';
+    if (!a) return 'Dùng /transfer @tên <số xu>\nVí dụ: /transfer @Nguyễn Duy 100';
 
     const args = a.trim();
     let targetStr = '';
@@ -460,13 +460,13 @@ register('transfer', {
       amount = parseInt(moneyFirst[1]);
       targetStr = moneyFirst[2];
     } else {
-      return 'Cu phap: /transfer @ten so_xu';
+      return 'Cú pháp: /transfer @tên <số xu>';
     }
 
     const target = resolveTarget(targetStr);
-    if (!target) return `Khong tim thay user "${targetStr}"! Ho can tuong tac voi bot truoc.`;
+    if (!target) return `Không tìm thấy người dùng "${targetStr}"! Họ cần tương tác với bot trước.`;
 
-    if (target.id === ctx.senderId) return 'Khong the chuyen xu cho chinh minh!';
+    if (target.id === ctx.senderId) return 'Bạn không thể chuyển xu cho chính mình!';
 
     return G.economy.transfer(ctx.senderId, target.id, amount);
   },
@@ -476,7 +476,7 @@ register('transfer', {
 register('wordle', {
   aliases: ['wd'],
   handler: (a, ctx) => {
-    if (G.hasActiveGame(ctx.threadId)) return 'Dang co game! /endgame truoc.';
+    if (G.hasActiveGame(ctx.threadId)) return 'Đang có ván chơi. Gõ /endgame để kết thúc ván hiện tại.';
     return G.wordle.start({ threadId: ctx.threadId, player: ctx.senderId, economy: G.economy, sessions: G.sessions });
   },
 });
@@ -484,7 +484,7 @@ register('wordle', {
 register('blackjack', {
   aliases: ['bj'],
   handler: (a, ctx) => {
-    if (G.hasActiveGame(ctx.threadId)) return 'Dang co game! /endgame truoc.';
+    if (G.hasActiveGame(ctx.threadId)) return 'Đang có ván chơi. Gõ /endgame để kết thúc ván hiện tại.';
     return G.blackjack.start({ threadId: ctx.threadId, player: ctx.senderId, economy: G.economy, sessions: G.sessions }, a?.trim());
   },
 });
@@ -557,7 +557,7 @@ register('robbank', {
   handler: (a, ctx) => {
     const r = G.economy.robBank(ctx.senderId);
     if (r.ok && r.jackpot)
-      return `💰🎰 JACKPOT! Bạn đột nhập kho bạc và cuỗm ${r.stolen} xu (${r.pct}% của ${r.poolTotal} xu trong ngân hàng)!`;
+      return `💰🎰 TRÚNG ĐỘC ĐẮC! Bạn đột nhập kho bạc và cuỗm ${r.stolen} xu (${r.pct}% của ${r.poolTotal} xu trong ngân hàng)!`;
     if (r.ok)
       return `💰 Cướp ngân hàng thành công!\n+${r.stolen} xu (từ tổng ${r.poolTotal} xu).`;
     if (r.caught)
@@ -787,7 +787,7 @@ register('vote', {
     if (arg.includes('|')) {
       const parts = arg.split('|').map(s => s.trim()).filter(Boolean);
       const question = parts.shift();
-      if (parts.length < 2) return 'Cần ít nhất 2 lựa chọn! VD: /vote Ăn gì? | Phở | Bún | Cơm';
+      if (parts.length < 2) return 'Cần ít nhất 2 lựa chọn! Ví dụ: /vote Ăn gì? | Phở | Bún | Cơm';
       polls.set(ctx.threadId, { question, options: parts.slice(0, 10), votes: {}, by: ctx.sender });
       return `🗳️ BÌNH CHỌN:\n${question}\n\n` + parts.slice(0, 10).map((o, i) => `${i + 1}. ${o}`).join('\n') + `\n\nBỏ phiếu: /vote <số>`;
     }
@@ -823,9 +823,9 @@ register('endgame', {
   handler: (a, ctx) => {
     if (G.hasActiveGame(ctx.threadId)) {
       G.endGame(ctx.threadId);
-      return 'Game ket thuc!';
+      return 'Đã kết thúc ván chơi!';
     }
-    return 'Khong co game nao!';
+    return 'Chưa có ván chơi nào!';
   },
 });
 
@@ -834,7 +834,7 @@ register('endgame', {
 // ============================================================
 function handleCommand(cmd, args, context) {
   const command = cmd.toLowerCase();
-  if (process.env.DEBUG_READ) console.log(`[DEBUG] Sender ID: "${context.senderId}" - Tên: "${context.sender}"`);
+  if (process.env.DEBUG_READ) console.log(`[Gỡ lỗi] ID người gửi: "${context.senderId}" - Tên: "${context.sender}"`);
 
   // Lookup in registry
   const entry = registry.get(command);

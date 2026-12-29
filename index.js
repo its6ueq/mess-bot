@@ -3,27 +3,27 @@ const { launchBrowser } = require('./src/browser');
 
 async function main() {
   console.log('=================================');
-  console.log('  MESSENGER BOT - Multi-Tab      ');
+  console.log('  BOT MESSENGER NHIỀU TAB      ');
   console.log('=================================');
 
   // 1. Khoi dong Brave
   const { browser, page } = await launchBrowser();
 
   // 2. Main tab: vao Messenger de scan sidebar
-  console.log('[Main] Vao Messenger...');
+  console.log('[Khởi động] Đang mở Messenger…');
   await page.goto(config.messengerUrl, {
     waitUntil: 'networkidle2',
     timeout: 60000,
   });
 
   if (process.argv.includes('--login-only')) {
-    console.log('[Main] Dang nhap Facebook trong Brave, mo Messenger, roi dong cua so de luu phien.');
+    console.log('[Khởi động] Đăng nhập Facebook trong Brave, mở Messenger rồi đóng cửa sổ để lưu phiên.');
     await new Promise(resolve => browser.once('disconnected', resolve));
     process.exit(0);
   }
 
   if (!page.url().startsWith(config.messengerUrl)) {
-    console.log('[Main] Dang nhap Facebook trong cua so Brave va mo Messenger.');
+    console.log('[Khởi động] Đăng nhập Facebook trong cửa sổ Brave và mở Messenger.');
     await page.waitForFunction(
       url => window.location.href.startsWith(url),
       { timeout: 120000 },
@@ -37,19 +37,19 @@ async function main() {
   );
   if (!cUser) {
     await browser.close();
-    throw new Error('Chua nhan dien duoc tai khoan Facebook. Chay npm start -- --login-only de dang nhap.');
+    throw new Error('Chưa nhận diện được tài khoản Facebook. Chạy npm start -- --login-only để đăng nhập.');
   }
   config.myId = cUser.value;
   await page.waitForSelector(config.selectors.conversationList, { timeout: 12000 }).catch(() => {});
 
-  console.log('[Main] Messenger da san sang!');
+  console.log('[Khởi động] Messenger đã sẵn sàng!');
 
   // 3. Khoi dong Bot voi browser + main page
   const { Bot } = require('./src/bot');
   const bot = new Bot(browser, page);
 
   const shutdown = async () => {
-    console.log('\n[Bot] Dang tat...');
+    console.log('\n[Bot] Đang tắt…');
     bot.stop();
     await browser.close().catch(() => {});
     process.exit(0);
@@ -59,7 +59,7 @@ async function main() {
   browser.once('disconnected', () => {
     if (!bot.running) return;
     bot.stop();
-    console.error('[Bot] Mat ket noi Brave.');
+    console.error('[Bot] Mất kết nối với Brave.');
     process.exit(1);
   });
 
@@ -68,6 +68,6 @@ async function main() {
 }
 
 main().catch(err => {
-  console.error('[FATAL]', err);
+  console.error('[Lỗi nghiêm trọng]', err);
   process.exit(1);
 });

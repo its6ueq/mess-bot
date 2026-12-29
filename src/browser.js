@@ -3,12 +3,12 @@ const path = require('path');
 const config = require('../config');
 
 async function launchBrowser() {
-  console.log('[Browser] Khoi dong Brave (cua so rieng cho bot)...');
-  console.log(`[Browser] Path: ${config.bravePath}`);
+  console.log('[Trình duyệt] Đang mở cửa sổ Brave riêng cho bot…');
+  console.log(`[Trình duyệt] Đường dẫn Brave: ${config.bravePath}`);
 
   // Dung profile rieng cho bot - khong anh huong Brave chinh cua ban
   const botProfile = path.join(__dirname, '..', 'bot-profile');
-  console.log(`[Browser] Bot profile: ${botProfile}`);
+  console.log(`[Trình duyệt] Hồ sơ của bot: ${botProfile}`);
 
   const browser = await puppeteer.launch({
     executablePath: config.bravePath,
@@ -24,9 +24,9 @@ async function launchBrowser() {
   const pages = await browser.pages();
   const page = pages[0] || await browser.newPage();
 
-  console.log('[Browser] Brave da mo thanh cong!');
-  console.log('[Browser] Neu chua dang nhap FB, hay dang nhap trong cua so nay.');
-  console.log('[Browser] Session se duoc luu, lan sau khong can dang nhap lai.');
+  console.log('[Trình duyệt] Đã mở Brave!');
+  console.log('[Trình duyệt] Đăng nhập Facebook trong cửa sổ này.');
+  console.log('[Trình duyệt] Brave sẽ lưu phiên đăng nhập cho lần sau.');
 
   return { browser, page };
 }

@@ -24,8 +24,8 @@ function lucky() {
 function rollD20() {
   const r = Math.floor(Math.random() * 20) + 1;
   let msg = `🎯 D20: ${r}`;
-  if (r === 20) msg += ' - CRITICAL HIT! 💥';
-  if (r === 1) msg += ' - CRITICAL FAIL! 💀';
+  if (r === 20) msg += ' - THÀNH CÔNG NGOẠN MỤC! 💥';
+  if (r === 1) msg += ' - THẤT BẠI THẢM HẠI! 💀';
   return msg;
 }
 
@@ -60,7 +60,7 @@ function truthOrDare(choice) {
     'Selfie bây giờ gửi vào đây!', 'Hát 1 bài và gửi voice!',
     'Đổi avatar thành ảnh xấu trong 1 giờ!',
     'Gửi sticker cho 5 người liên tục!',
-    'Đăng 1 status xấu hổ!', 'Gửi "Em nhớ anh" cho người cuối cùng nhắn tin!',
+    'Đăng một bài viết kể chuyện xấu hổ!', 'Gửi "Em nhớ anh" cho người cuối cùng nhắn tin!',
   ];
   if (!choice) return 'Chọn: truth (t) hoặc dare (d)';
   const c = choice.toLowerCase();
@@ -74,7 +74,7 @@ function emojiQuiz() {
     { e: '🦁👑', a: 'Vua sư tử' }, { e: '🕷️🧑', a: 'Người nhện' },
     { e: '❄️👸', a: 'Frozen' }, { e: '🧙‍♂️💍', a: 'Chúa tể nhẫn' },
     { e: '🦇🧑‍✈️', a: 'Batman' }, { e: '🚢💔', a: 'Titanic' },
-    { e: '🌊🐠', a: 'Finding Nemo' }, { e: '🐀👨‍🍳', a: 'Ratatouille' },
+    { e: '🌊🐠', a: 'Đi tìm Nemo' }, { e: '🐀👨‍🍳', a: 'Ratatouille' },
     { e: '⚡🧙', a: 'Harry Potter' }, { e: '🤖❤️🌱', a: 'Wall-E' },
     { e: '🏴‍☠️⚓', a: 'Cướp biển Caribe' }, { e: '🦈🌊', a: 'Jaws' },
   ];

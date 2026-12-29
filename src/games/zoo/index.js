@@ -36,12 +36,12 @@ function zoo(ctx, args) {
   // /zoo <uid|animalId> — xem chi tiết 1 con
   if (q) {
     const result = findAnimal(p, q);
-    if (!result) return `❌ Không tìm thấy thú "${q}" trong zoo!`;
+    if (!result) return `❌ Không tìm thấy thú "${q}" trong sở thú!`;
     if (result.multiple) {
       let msg = `⚠️ Có ${result.multiple.length} con "${q.toUpperCase()}":\n`;
       for (const a of result.multiple) {
         const info = D.ANIMAL_BY_ID[a.animalId];
-        msg += `  #${a.uid} ${info?.name || a.animalId} Lv${a.level}\n`;
+        msg += `  #${a.uid} ${info?.name || a.animalId} Cấp ${a.level}\n`;
       }
       msg += `Dùng /zoo <#uid> để xem chi tiết.`;
       return msg;
@@ -49,9 +49,9 @@ function zoo(ctx, args) {
     return showAnimalDetail(result, p);
   }
 
-  if (p.zoo.length === 0) return '🏠 Zoo trống! /hunt để bắt thú.';
+  if (p.zoo.length === 0) return '🏠 Sở thú trống! /hunt để bắt thú.';
 
-  let msg = `🏠 ZOO (${p.zoo.length} con)\n`;
+  let msg = `🏠 SỞ THÚ (${p.zoo.length} con)\n`;
   const groups = {};
   for (const entry of p.zoo) {
     const info = D.ANIMAL_BY_ID[entry.animalId];
@@ -69,10 +69,10 @@ function zoo(ctx, args) {
     for (const { entry, info } of group) {
       const inTeam = p.team.includes(entry.uid) ? ' ⭐' : '';
       const wp = entry.weaponUid ? ' 🔧' : '';
-      msg += `  #${entry.uid} ${info.name} [${info.id}] Lv${entry.level}${wp}${inTeam}\n`;
+      msg += `  #${entry.uid} ${info.name} [${info.id}] Cấp ${entry.level}${wp}${inTeam}\n`;
     }
   }
-  msg += `\n/zoo <#uid hoặc MT3> chi tiết | /team set <slot> <#uid>`;
+  msg += `\n/zoo <#uid hoặc MT3> chi tiết | /team set <vị trí> <#uid>`;
   return msg;
 }
 
@@ -85,15 +85,15 @@ function showAnimalDetail(entry, p) {
   const xpNeeded = entry.level * 100; // XP arithmetic
 
   let msg = `${info.rarity.emoji} ${info.name} [${info.id}] #${entry.uid}\n`;
-  msg += `Lv: ${entry.level} | EXP: ${entry.exp}/${xpNeeded} | Role: ${info.role}\n`;
+  msg += `Cấp: ${entry.level} | Kinh nghiệm: ${entry.exp}/${xpNeeded} | Vai trò: ${info.role}\n`;
   msg += `Giá bán: ${info.price} xu\n`;
-  if (inTeam >= 0) msg += `⭐ Trong team slot ${inTeam + 1}\n`;
-  msg += `\n--- STATS (Lv${entry.level}) ---\n`;
-  msg += `❤️ HP: ${stats.hp} | ⚔️ ATK: ${stats.atk} | 🔮 AP: ${stats.ap}\n`;
-  msg += `🛡️ DEF: ${stats.def} | 🧿 MR: ${stats.mr}\n`;
-  msg += `🗡️ AtkPen: ${stats.atkPen} | 🔯 MagPen: ${stats.magPen}\n`;
-  msg += `💥 Crit: ${(stats.crit * 100).toFixed(0)}% | CritDmg: ${((1 + stats.critDmg) * 100).toFixed(0)}%\n`;
-  msg += `💨 SPD: ${stats.spd}\n`;
+  if (inTeam >= 0) msg += `⭐ Ở vị trí đội hình số ${inTeam + 1}\n`;
+  msg += `\n--- CHỈ SỐ (Cấp ${entry.level}) ---\n`;
+  msg += `❤️ Máu: ${stats.hp} | ⚔️ Công vật lý: ${stats.atk} | 🔮 Sức mạnh phép: ${stats.ap}\n`;
+  msg += `🛡️ Giáp: ${stats.def} | 🧿 Kháng phép: ${stats.mr}\n`;
+  msg += `🗡️ Xuyên giáp: ${stats.atkPen} | 🔯 Xuyên kháng phép: ${stats.magPen}\n`;
+  msg += `💥 Tỷ lệ chí mạng: ${(stats.crit * 100).toFixed(0)}% | Sát thương chí mạng: ${((1 + stats.critDmg) * 100).toFixed(0)}%\n`;
+  msg += `💨 Tốc độ: ${stats.spd}\n`;
 
   if (entry.weaponUid) {
     const wpInst = p.weapons.find(w => w.uid === entry.weaponUid);
@@ -103,12 +103,12 @@ function showAnimalDetail(entry, p) {
         msg += `\n🔧 VŨ KHÍ: ${wpInfo.name} [${wpInfo.id}] #${wpInst.uid}\n`;
         const st = wpInfo.stats;
         const parts = [];
-        if (st.atk) parts.push(`+${st.atk} ATK`);
-        if (st.ap) parts.push(`+${st.ap} AP`);
-        if (st.def) parts.push(`+${st.def} DEF`);
-        if (st.mr) parts.push(`+${st.mr} MR`);
-        if (st.hp) parts.push(`+${st.hp} HP`);
-        if (st.spd) parts.push(`+${st.spd} SPD`);
+        if (st.atk) parts.push(`+${st.atk} công vật lý`);
+        if (st.ap) parts.push(`+${st.ap} sức mạnh phép`);
+        if (st.def) parts.push(`+${st.def} giáp`);
+        if (st.mr) parts.push(`+${st.mr} kháng phép`);
+        if (st.hp) parts.push(`+${st.hp} máu`);
+        if (st.spd) parts.push(`+${st.spd} tốc độ`);
         if (st.atkPen) parts.push(`+${st.atkPen} AtkPen`);
         if (st.magPen) parts.push(`+${st.magPen} MagPen`);
         if (st.crit) parts.push(`+${(st.crit*100).toFixed(0)}% Crit`);
@@ -144,14 +144,14 @@ function team(ctx, args) {
 
   if (sub === 'set' && parts.length >= 3) {
     const slot = parseInt(parts[1]) - 1;
-    if (slot < 0 || slot > 2) return '❌ Slot phải từ 1-3!';
+    if (slot < 0 || slot > 2) return '❌ Vị trí phải từ 1 đến 3!';
 
     // Tìm thú: chấp nhận #1, 1, MT3
     const result = findAnimal(p, parts[2]);
-    if (!result) return `❌ Không tìm thấy thú "${parts[2]}" trong zoo! Xem /zoo`;
+    if (!result) return `❌ Không tìm thấy thú "${parts[2]}" trong sở thú! Xem /zoo`;
     if (result.multiple) {
       let msg = `⚠️ Có ${result.multiple.length} con "${parts[2].toUpperCase()}":\n`;
-      for (const a of result.multiple) msg += `  #${a.uid} Lv${a.level}\n`;
+      for (const a of result.multiple) msg += `  #${a.uid} Cấp ${a.level}\n`;
       msg += `Dùng /team set ${parts[1]} <#uid>`;
       return msg;
     }
@@ -162,31 +162,31 @@ function team(ctx, args) {
     p.team[slot] = uid;
     economy._save();
     const info = D.ANIMAL_BY_ID[result.animalId];
-    return `⭐ Đã đặt ${info?.name || `#${uid}`} vào slot ${slot + 1}!`;
+    return `⭐ Đã đặt ${info?.name || `#${uid}`} vào vị trí ${slot + 1}!`;
   }
 
   if (sub === 'remove' && parts.length >= 2) {
     const slot = parseInt(parts[1]) - 1;
-    if (slot < 0 || slot > 2) return '❌ Slot phải từ 1-3!';
-    if (!p.team[slot]) return `Slot ${slot + 1} đã trống!`;
+    if (slot < 0 || slot > 2) return '❌ Vị trí phải từ 1 đến 3!';
+    if (!p.team[slot]) return `Vị trí ${slot + 1} đã trống!`;
     p.team[slot] = null;
     economy._save();
-    return `✅ Đã gỡ thú khỏi slot ${slot + 1}.`;
+    return `✅ Đã gỡ thú khỏi vị trí ${slot + 1}.`;
   }
 
   let msg = `⭐ TEAM\n`;
   let teamDirty = false;
   for (let i = 0; i < 3; i++) {
     const uid = p.team[i];
-    msg += `\nSlot ${i + 1}: `;
+    msg += `\nVị trí ${i + 1}: `;
     if (!uid) { msg += '[ trống ]'; continue; }
     const animal = p.zoo.find(a => a.uid === uid);
     if (!animal) { msg += '[ đã xoá ]'; p.team[i] = null; teamDirty = true; continue; }
     const info = D.ANIMAL_BY_ID[animal.animalId];
     if (!info) { msg += '[ lỗi ]'; continue; }
     const stats = D.getAnimalStats(info, animal.level);
-    msg += `${info.rarity.emoji} ${info.name} [${info.id}] #${uid} Lv${animal.level} (${info.role})`;
-    msg += `\n      HP:${stats.hp} ATK:${stats.atk} AP:${stats.ap} DEF:${stats.def} MR:${stats.mr} SPD:${stats.spd}`;
+    msg += `${info.rarity.emoji} ${info.name} [${info.id}] #${uid} Cấp ${animal.level} (${info.role})`;
+    msg += `\n      Máu: ${stats.hp} Công vật lý: ${stats.atk} Sức mạnh phép: ${stats.ap} Giáp: ${stats.def} Kháng phép: ${stats.mr} Tốc độ: ${stats.spd}`;
     if (animal.weaponUid) {
       const wpInst = p.weapons.find(w => w.uid === animal.weaponUid);
       if (wpInst) {
@@ -212,7 +212,7 @@ function zooSell(ctx, args) {
 
   if (q === 'all') {
     const toSell = p.zoo.filter(a => !p.team.includes(a.uid));
-    if (toSell.length === 0) return 'Không có thú nào ngoài team để bán!';
+    if (toSell.length === 0) return 'Không có thú nào ngoài đội hình để bán!';
     let total = 0;
     for (const entry of toSell) {
       const info = D.ANIMAL_BY_ID[entry.animalId];
@@ -237,16 +237,16 @@ function zooSell(ctx, args) {
   }
 
   const result = findAnimal(p, q);
-  if (!result) return `❌ Không tìm thấy thú "${q}" trong zoo!`;
+  if (!result) return `❌ Không tìm thấy thú "${q}" trong sở thú!`;
   if (result.multiple) {
     let msg = `⚠️ Có ${result.multiple.length} con cùng loài:\n`;
-    for (const a of result.multiple) msg += `  #${a.uid} Lv${a.level}\n`;
+    for (const a of result.multiple) msg += `  #${a.uid} Cấp ${a.level}\n`;
     msg += `Dùng /zsell <#uid> để bán con cụ thể.`;
     return msg;
   }
 
   const uid = result.uid;
-  if (p.team.includes(uid)) return `❌ Thú #${uid} đang trong team! /team remove trước.`;
+  if (p.team.includes(uid)) return `❌ Thú #${uid} đang trong đội hình! /team remove trước.`;
   const idx = p.zoo.findIndex(a => a.uid === uid);
   const entry = p.zoo[idx];
   const info = D.ANIMAL_BY_ID[entry.animalId];
@@ -277,7 +277,7 @@ function weaponEquip(ctx, args) {
   if (parts.length < 2) return '/wequip <weaponUid> <animalUid hoặc MT3>';
   const wpUid = parseInt(parts[0]);
   const wpInst = p.weapons.find(w => w.uid === wpUid);
-  if (!wpInst) return `❌ Không tìm thấy vũ khí #${wpUid}! /weapons xem kho.`;
+  if (!wpInst) return `❌ Không tìm thấy vũ khí #${wpUid}! Gõ /weapons để xem kho.`;
 
   const animal = findAnimal(p, parts[1]);
   if (!animal) return `❌ Không tìm thấy thú "${parts[1]}"!`;

@@ -41,7 +41,7 @@ async function getConcept(query) {
     if (link) msg += `\n\n🔗 ${link}`;
     return msg;
   } catch (e) {
-    console.log('[Wiki] loi:', e.message);
+    console.log('[Tra cứu Wikipedia] Lỗi:', e.message);
     return 'Lỗi khi tra Wikipedia. Thử lại sau nhé!';
   }
 }

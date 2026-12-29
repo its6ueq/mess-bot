@@ -119,24 +119,24 @@ class Bot {
   // Mo tab moi cho 1 thread
   async openTab(threadId, threadName, threadUrl = null, skipHistory = false) {
 
-    console.log(`[Bot] Mo tab moi: ${threadName}`);
+    console.log(`[Bot] Mở tab mới: ${threadName}`);
     let finalUrl = new URL(threadUrl || `t/${threadId}`, config.messengerUrl);
     if (/^\/(?:e2ee\/)?t\//.test(finalUrl.pathname)) {
       finalUrl = new URL(`${finalUrl.pathname.slice(1)}${finalUrl.search}`, config.messengerUrl);
     }
-    if (getThreadId(finalUrl.href) !== threadId) throw new Error('URL khong khop cuoc tro chuyen');
+    if (getThreadId(finalUrl.href) !== threadId) throw new Error('URL không khớp cuộc trò chuyện');
     const page = await this.browser.newPage();
     try {
       await page.goto(finalUrl.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
       const composer = await page.waitForSelector(config.selectors.messageInput, { timeout: 15000 });
       await composer.dispose();
-      if (getThreadId(page.url()) !== threadId) throw new Error('Tab khong mo dung cuoc tro chuyen');
+      if (getThreadId(page.url()) !== threadId) throw new Error('Tab không mở đúng cuộc trò chuyện');
 
       const roster = await domReader.readGroupMembers(page);
       const isGroup = roster !== null;
       const members = roster || [];
       for (const member of members) if (member.id) this.updateUserRegistry(member.id, member.name);
-      if (isGroup) console.log(`[Bot] ${threadName}: xac minh ID ${members.filter(member => member.id).length}/${members.length} thanh vien`);
+      if (isGroup) console.log(`[Bot] ${threadName}: đã xác minh ID của ${members.filter(member => member.id).length}/${members.length} thành viên`);
       const messages = await domReader.readMessages(page, 30, members);
       const checkpoint = this.getCheckpoint(threadId);
       const checkpointIndex = checkpoint?.messageId
@@ -149,7 +149,7 @@ class Bot {
 
       const tab = { page, threadId, name: threadName, url: finalUrl.href, isGroup, members, membersUpdatedAt: Date.now() };
       this.tabs.set(threadId, tab);
-      console.log(`[Bot] Tab ${threadName}: init ${messages.length} tin, san sang nhan tin moi`);
+      console.log(`[Bot] Tab ${threadName}: đã đọc ${messages.length} tin, sẵn sàng nhận tin mới`);
     } catch (err) {
       await page.close().catch(() => {});
       throw err;
@@ -160,7 +160,7 @@ class Bot {
     if (config.threadIds.length && !config.threadIds.includes(id)) return;
     if (this.tabs.has(id) || this.pendingTabs.has(id)) return;
     const pending = this.openTab(id, name, url, skipHistory)
-      .catch(err => console.log(`[Bot] Khong mo duoc tab ${name}: ${err.message}`))
+      .catch(err => console.log(`[Bot] Không mở được tab ${name}: ${err.message}`))
       .finally(() => this.pendingTabs.delete(id));
     this.pendingTabs.set(id, pending);
   }
@@ -234,7 +234,7 @@ class Bot {
       await cleared.dispose();
       return true;
     } catch (err) {
-      console.log('[Bot] Loi gui tin:', err.message);
+      console.log('[Bot] Lỗi gửi tin:', err.message);
       return false;
     }
   }
@@ -279,7 +279,7 @@ class Bot {
 
       await region.dispose();
       if (!fileInput) {
-        console.log('[Bot] Khong tim thay file input!');
+        console.log('[Bot] Không tìm thấy ô chọn tệp!');
         return false;
       }
 
@@ -310,7 +310,7 @@ class Bot {
         }, { polling: 100, timeout: 4000 }, config.selectors.messageInput, url, ATTACHMENT_REMOVERS, labels);
         await cleared.dispose();
         submitted = true;
-        console.log(`[Bot] Da chuyen tep vao hang gui: ${name}`);
+        console.log(`[Bot] Đã đưa tệp vào hàng đợi gửi: ${name}`);
         return true;
       } finally {
         if (!submitted) await page.evaluate((selector, expectedUrl, attachments, expectedLabels) => {
@@ -321,7 +321,7 @@ class Bot {
         }, config.selectors.messageInput, url, ATTACHMENT_REMOVERS, labels).catch(() => {});
       }
     } catch (err) {
-      console.log('[Bot] Loi gui file:', err.message);
+      console.log('[Bot] Lỗi gửi tệp:', err.message);
       return false;
     }
   }
@@ -334,7 +334,7 @@ class Bot {
     if (!clicked) {
       return await this.sendMessage(page, `"${targetText.substring(0, 10)}..."\n${replyContent}`, threadId);
     }
-    console.log(`[Bot] Dang reply tin nhan: "${targetText.substring(0, 15)}..."`);
+    console.log(`[Bot] Đang trả lời tin nhắn: "${targetText.substring(0, 15)}..."`);
     return await this.sendMessage(page, replyContent, threadId);
   }
 
@@ -388,31 +388,31 @@ class Bot {
   }
 
   async handleAIChat(threadId, message, sender) {
-    if (!message) return 'Noi gi di! VD: /chat xin chao';
+    if (!message) return 'Bạn muốn nói gì? Ví dụ: /chat xin chào';
     const health = await this.ai.checkHealth();
     if (health.online) return await this.ai.chat(threadId, message, sender);
-    return 'AI dang offline.';
+    return 'AI đang ngoại tuyến.';
   }
 
   async handleCode(description) {
-    if (!description) return '/code <mo ta>\nVD: /code ham tinh giai thua python';
+    if (!description) return '/code <mô tả>\nVí dụ: /code hàm tính giai thừa bằng Python';
     const health = await this.ai.checkHealth();
-    if (!health.online) return 'AI dang offline.';
+    if (!health.online) return 'AI đang ngoại tuyến.';
 
     const messages = [
       {
         role: 'system',
-        content: 'Ban la lap trinh vien. Viet code ngan gon, sach. Chi tra ve code va giai thich ngan, khong co cac ham hay chi dan. KHONG dung markdown formatting. Dung comment trong code de giai thich. Code theo chu de sau:',
+        content: 'Bạn là lập trình viên. Viết mã ngắn gọn, dễ đọc. Trả về mã và lời giải thích ngắn, không dùng Markdown. Dùng chú thích trong mã khi cần. Viết mã theo yêu cầu sau:',
       },
       { role: 'user', content: description },
     ];
     const reply = await this.ai.callLMStudio(messages, { temperature: 0.3, maxTokens: 1500 });
-    return reply ? reply.substring(0, 2000) : 'AI khong tra loi duoc.';
+    return reply ? reply.substring(0, 2000) : 'AI chưa trả lời được.';
   }
 
   // === READER LOOP (doc tin nhan lien tuc, day vao queue) ===
   async readerLoop() {
-    console.log('[Reader] Bat dau doc tin nhan...');
+    console.log('[Đọc tin] Bắt đầu đọc tin nhắn…');
     while (this.running) {
       try {
         // 1. Quet sidebar tim thread chua doc
@@ -457,12 +457,12 @@ class Bot {
           try {
             const messages = await domReader.readMessages(tab.page, 30, tab.members);
             if (getThreadId(tab.page.url()) !== threadId) return;
-            if (!messages.length) { if (process.env.DEBUG_READ) console.log(`[R] ${tab.name}: 0 msgs`); return; }
+            if (!messages.length) { if (process.env.DEBUG_READ) console.log(`[Đọc tin] ${tab.name}: 0 tin nhắn`); return; }
 
             // DBG: log 2 tin cuoi (chi khi DEBUG_READ=1)
             if (process.env.DEBUG_READ) {
               for (const m of messages.slice(-2)) {
-                console.log(`[R] "${m.text.substring(0,12)}" sid=${m.senderId} isMe=${m.isMe} raw=${JSON.stringify(m._dbg)}`);
+                console.log(`[Đọc tin] "${m.text.substring(0,12)}" ID người gửi=${m.senderId} là tin của bot=${m.isMe} dữ liệu gốc=${JSON.stringify(m._dbg)}`);
               }
             }
 
@@ -476,13 +476,13 @@ class Bot {
               this.markSeen(threadId, msg);
             }
 
-            console.log(`[Reader] ${tab.name}: +${newMsgs.length} tin moi (queue: ${this.messageQueue.length})`);
+            console.log(`[Đọc tin] ${tab.name}: +${newMsgs.length} tin mới (hàng đợi: ${this.messageQueue.length})`);
           } catch (tabErr) {
-            console.log(`[Reader] Loi doc tab ${tab.name}: ${tabErr.message}`);
+            console.log(`[Đọc tin] Lỗi đọc tab ${tab.name}: ${tabErr.message}`);
           }
         }));
       } catch (err) {
-        console.log('[Reader] Loi:', err.message);
+        console.log('[Đọc tin] Lỗi:', err.message);
       }
 
       await this.sleep(config.pollInterval);
@@ -493,7 +493,7 @@ class Bot {
   // Moi thread chi xu ly 1 tin tai 1 thoi diem (giu thu tu trong thread),
   // nhung nhieu thread khac nhau chay dong thoi (khong bringToFront, gui front-less).
   async replierLoop() {
-    console.log('[Replier] San sang xu ly queue (song song)...');
+    console.log('[Trả lời] Sẵn sàng xử lý các cuộc trò chuyện song song…');
     const busy = new Set(); // threadId dang duoc xu ly
 
     while (this.running) {
@@ -508,7 +508,7 @@ class Bot {
 
       // KHONG await -> nhieu thread reply cung luc
       this.handleQueueItem(item)
-        .catch(err => console.log(`[Replier] Loi thread ${item.threadId}: ${err.message}`))
+        .catch(err => console.log(`[Trả lời] Lỗi trong cuộc trò chuyện ${item.threadId}: ${err.message}`))
         .finally(() => busy.delete(item.threadId));
 
       await this.sleep(60); // nhip nho tranh spin CPU
@@ -519,11 +519,11 @@ class Bot {
   async handleQueueItem({ msg, threadId, tab, notice }) {
     if (tab.page.isClosed() || getThreadId(tab.page.url()) !== threadId) return;
     if (notice) {
-      if (!await this.sendMessage(tab.page, notice, threadId)) console.log(`[Replier] Chua xac nhan gui thong bao @${tab.name}`);
+      if (!await this.sendMessage(tab.page, notice, threadId)) console.log(`[Trả lời] Chưa xác nhận đã gửi thông báo @${tab.name}`);
       return;
     }
     if (msg.timestamp && Date.now() - msg.timestamp > 5 * 60 * 1000) {
-      console.log(`[Replier] Bo qua tin cu @${tab.name}`);
+      console.log(`[Trả lời] Bỏ qua tin cũ @${tab.name}`);
       return;
     }
     if (tab.isGroup && !msg.senderId && msg.text.startsWith('/') && Date.now() - tab.membersUpdatedAt > 120000) {
@@ -538,7 +538,7 @@ class Bot {
     }
     if (getThreadId(tab.page.url()) !== threadId) return;
     msg.displayName = tab.members?.find(member => member.id === msg.senderId)?.name || msg.sender;
-    console.log(`[Replier] Xu ly tin moi @${tab.name}`);
+    console.log(`[Trả lời] Xử lý tin mới @${tab.name}`);
     const reply = await this.processMessage(msg, threadId, tab.isGroup, tab.page);
 
     if (reply && typeof reply === 'string' && getThreadId(tab.page.url()) === threadId) {
@@ -552,7 +552,7 @@ class Bot {
         quoted = await domReader.replyToMessage(tab.page, msg.text).catch(() => false);
       }
       const sent = await this.sendMessage(tab.page, reply, threadId);
-      console.log(sent ? `[Replier] Da ${quoted ? 'reply-quote' : 'gui'} @${tab.name}` : `[Replier] Chua xac nhan gui @${tab.name}`);
+      console.log(sent ? `[Trả lời] Đã ${quoted ? 'trả lời có trích dẫn' : 'gửi'} @${tab.name}` : `[Trả lời] Chưa xác nhận đã gửi @${tab.name}`);
     }
 
     this.markAsProcessed(threadId, msg);
@@ -561,7 +561,7 @@ class Bot {
   // === MAIN LOOP (song song Reader + Replier) ===
   async startMonitoring() {
     this.running = true;
-    console.log('[Bot] Khoi dong Reader + Replier song song...');
+    console.log('[Bot] Đang khởi động bộ đọc và bộ trả lời tin nhắn…');
 
     // Ghim thread đang mở vào tab riêng, để đổi chat ở tab chính không đổi đích gửi.
     const mainUrl = this.mainPage.url();
@@ -570,12 +570,12 @@ class Bot {
     // Scan sidebar lan dau, mo tab cho cac thread chua doc
     try {
       const unreads = await domReader.scanUnreads(this.mainPage, config.threadIds);
-      console.log(`[Bot] Tim thay ${unreads.length} thread de theo doi.`);
+      console.log(`[Bot] Tìm thấy ${unreads.length} cuộc trò chuyện để theo dõi.`);
       for (const thread of unreads) {
         this.scheduleTab(thread, true);
       }
     } catch (err) {
-      console.log('[Bot] Loi init scan:', err.message);
+      console.log('[Bot] Lỗi khi tìm cuộc trò chuyện lúc khởi động:', err.message);
     }
     if (mainThreadId) this.scheduleTab({ id: mainThreadId, name: 'Trang đầu', url: mainUrl }, true);
 
@@ -620,11 +620,11 @@ class Bot {
             break; 
         }
 
-        console.log(`[Bot] ${tab.name}: Phat hien ${newMsgs.length} tin moi (Batch ${loopCount})`);
+        console.log(`[Bot] ${tab.name}: phát hiện ${newMsgs.length} tin mới (lượt ${loopCount})`);
 
         // 3. XU LY TUNG TIN NHAN TRONG HANG CHO (QUEUE)
         for (const msg of newMsgs) {
-            console.log(`[Bot] >> Dang xu ly: "${msg.text.substring(0, 30)}..." tu ${msg.sender}`);
+            console.log(`[Bot] Đang xử lý: "${msg.text.substring(0, 30)}…" từ ${msg.sender}`);
             
             // A. Xu ly Logic (Lay cau tra loi)
             const reply = await this.processMessage(msg, threadId, tab.isGroup, tab.page);
@@ -657,7 +657,7 @@ class Bot {
       }
 
     } catch (err) {
-      console.log(`[Bot] Loi check tab ${tab.name}:`, err.message);
+      console.log(`[Bot] Lỗi kiểm tra tab ${tab.name}:`, err.message);
     }
   }
 
@@ -667,7 +667,7 @@ class Bot {
 
   stop() {
     this.running = false;
-    console.log('[Bot] Dang dung...');
+    console.log('[Bot] Đang dừng…');
   }
 
   sleep(ms) {

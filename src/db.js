@@ -53,7 +53,7 @@ function _writeSync(collection) {
   try {
     fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
   } catch (err) {
-    console.error(`[DB] Loi khi ghi ${collection}:`, err.message);
+    console.error(`[Dữ liệu] Lỗi khi ghi ${collection}:`, err.message);
   }
 }
 

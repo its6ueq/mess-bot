@@ -9,24 +9,24 @@ function start(ctx, args) {
   }
 
   const bet = parseInt(args) || 100;
-  if (bet < 10) return 'Cuoc toi thieu 10 xu!';
+  if (bet < 10) return 'Cược tối thiểu 10 xu!';
 
   const bal = economy.getBalance(player);
-  if (bal.xu < bet) return `Khong du xu! Ban co ${bal.xu} xu.`;
+  if (bal.xu < bet) return `Bạn không đủ xu. Hiện có ${bal.xu} xu.`;
 
   const existing = sessions.get(threadId);
 
   // Tham gia xo so dang chay
   if (existing && existing.type === 'lottery') {
     if (existing.players.some(p => p.id === player)) {
-      return 'Ban da tham gia roi!';
+      return 'Bạn đã tham gia rồi!';
     }
     economy.removeXu(player, bet);
     existing.players.push({ id: player, bet });
     existing.pot += bet;
     const timeLeft = Math.ceil((existing.endTime - Date.now()) / 1000);
     const name = economy.getDisplayName(player);
-    return `🎰 ${name} tham gia xo so!\nCuoc: ${bet} xu | Pot: ${existing.pot} xu\nNguoi choi: ${existing.players.length}\nCon ${timeLeft}s`;
+    return `🎰 ${name} đã tham gia xổ số!\nCược: ${bet} xu | Quỹ thưởng: ${existing.pot} xu\nNgười chơi: ${existing.players.length}\nCòn ${timeLeft} giây`;
   }
 
   // Bat dau xo so moi
@@ -41,17 +41,17 @@ function start(ctx, args) {
   });
 
   const name = economy.getDisplayName(player);
-  return `🎰 XO SO BAT DAU!\n${name} dat ${bet} xu\n\nGo /xoso <xu> de tham gia!\nTu dong ket thuc sau 60s\n/xoso end de ket thuc som`;
+  return `🎰 XỔ SỐ BẮT ĐẦU!\n${name} đặt ${bet} xu\n\nGõ /xoso <xu> để tham gia!\nTự kết thúc sau 60 giây\n/xoso end để kết thúc sớm`;
 }
 
 function end(ctx) {
   const { player, threadId, sessions, economy } = ctx;
   const session = sessions.get(threadId);
-  if (!session || session.type !== 'lottery') return 'Khong co xo so nao!';
+  if (!session || session.type !== 'lottery') return 'Chưa có ván xổ số nào!';
 
   // Chi starter moi duoc end som
   if (player && session.starter !== player) {
-    return 'Chi nguoi bat dau moi ket thuc duoc!';
+    return 'Chỉ người mở ván mới có thể kết thúc sớm!';
   }
 
   return resolve(session, threadId, sessions, economy);
@@ -63,7 +63,7 @@ function resolve(session, threadId, sessions, economy) {
     const p = session.players[0];
     economy.addXu(p.id, p.bet);
     sessions.delete(threadId);
-    return '🎰 Xo so huy - can it nhat 2 nguoi!\nDa hoan xu.';
+    return '🎰 Ván xổ số bị hủy vì cần ít nhất hai người.\nĐã hoàn xu.';
   }
 
   // Chon nguoi thang ngau nhien
@@ -90,11 +90,11 @@ function resolve(session, threadId, sessions, economy) {
 
   sessions.delete(threadId);
 
-  let msg = '🎰 KET QUA XO SO!\n';
-  msg += `Nguoi choi: ${session.players.length}\n`;
-  msg += `Pot: ${session.pot} xu\n`;
-  msg += `Nha cai: ${house} xu (2%)\n`;
-  msg += `🏆 ${economy.getDisplayName(winner.id)} thang ${prize} xu!\n\n`;
+  let msg = '🎰 KẾT QUẢ XỔ SỐ!\n';
+  msg += `Người chơi: ${session.players.length}\n`;
+  msg += `Quỹ thưởng: ${session.pot} xu\n`;
+  msg += `Nhà cái: ${house} xu (2%)\n`;
+  msg += `🏆 ${economy.getDisplayName(winner.id)} thắng ${prize} xu!\n\n`;
   for (const p of session.players) {
     const mark = p.id === winner.id ? '🏆' : '💀';
     msg += `${mark} ${economy.getDisplayName(p.id)}: ${p.bet} xu\n`;

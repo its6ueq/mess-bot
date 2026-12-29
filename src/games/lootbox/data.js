@@ -44,6 +44,6 @@ const LOOTBOX_BY_ID = {};
 for (const lb of LOOTBOXES) LOOTBOX_BY_ID[lb.id] = lb;
 
 module.exports = {
-  LOOTBOXES, LOOTBOX_BY_ID,es
+  LOOTBOXES, LOOTBOX_BY_ID,
   CHECKIN_DROPS, TREASURE_DROPS,
 };

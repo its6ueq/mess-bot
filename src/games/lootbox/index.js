@@ -50,12 +50,12 @@ function open(ctx, args) {
     msg += `${wpData.rarity.emoji} ${wpData.name} [${wpData.id}] #${wpUid}\n`;
     const st = wpData.stats;
     const parts = [];
-    if (st.atk) parts.push(`+${st.atk} ATK`);
-    if (st.ap) parts.push(`+${st.ap} AP`);
-    if (st.def) parts.push(`+${st.def} DEF`);
-    if (st.mr) parts.push(`+${st.mr} MR`);
-    if (st.hp) parts.push(`+${st.hp} HP`);
-    if (st.spd) parts.push(`+${st.spd} SPD`);
+    if (st.atk) parts.push(`+${st.atk} công vật lý`);
+    if (st.ap) parts.push(`+${st.ap} sức mạnh phép`);
+    if (st.def) parts.push(`+${st.def} giáp`);
+    if (st.mr) parts.push(`+${st.mr} kháng phép`);
+    if (st.hp) parts.push(`+${st.hp} máu`);
+    if (st.spd) parts.push(`+${st.spd} tốc độ`);
     if (st.atkPen) parts.push(`+${st.atkPen} AtkPen`);
     if (st.magPen) parts.push(`+${st.magPen} MagPen`);
     if (st.crit) parts.push(`+${(st.crit*100).toFixed(0)}% Crit`);

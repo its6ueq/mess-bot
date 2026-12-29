@@ -37,7 +37,7 @@ function buildHtml(data) {
   const expNeed = Math.max(1, data.expNeed || (data.level || 1) * 100);
   const pct = Math.max(0, Math.min(100, Math.round(((data.exp || 0) / expNeed) * 100)));
 
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><style>
     * { margin:0; padding:0; box-sizing:border-box;
         font-family:'Segoe UI',Roboto,'Noto Sans',Arial,sans-serif; }
     #card { position:relative; width:1000px; height:380px; border-radius:28px; overflow:hidden;
@@ -81,9 +81,9 @@ function buildHtml(data) {
             ${data.rank ? `<div class="rank">🏆 Hạng #${esc(data.rank)}</div>` : ''}
           </div>
         </div>
-        <div class="lv">LEVEL ${fmt(data.level)}</div>
+        <div class="lv">CẤP ${fmt(data.level)}</div>
         <div class="bar"><div class="fill"></div></div>
-        <div class="exp">EXP ${fmt(data.exp)} / ${fmt(expNeed)}  (${pct}%)</div>
+        <div class="exp">KINH NGHIỆM ${fmt(data.exp)} / ${fmt(expNeed)}  (${pct}%)</div>
         <div class="stats">
           <div class="stat"><div class="k">💰 VÍ</div><div class="v">${fmt(data.xu)} xu</div></div>
           <div class="stat"><div class="k">🏦 NGÂN HÀNG</div><div class="v">${fmt(data.bank)} xu</div></div>

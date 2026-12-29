@@ -155,7 +155,7 @@ class Economy {
     p.xu -= amount;
     p.bank += amount;
     this._save();
-    return `Đã gửi ${amount} xu vào ngân hàng.\nVí: ${p.xu} xu | Bank: ${p.bank} xu`;
+    return `Đã gửi ${amount} xu vào ngân hàng.\nVí: ${p.xu} xu | Ngân hàng: ${p.bank} xu`;
   }
 
   withdraw(id, amount) {
@@ -167,7 +167,7 @@ class Economy {
     p.bank -= amount;
     p.xu += amount;
     this._save();
-    return `Đã rút ${amount} xu từ ngân hàng.\nVí: ${p.xu} xu | Bank: ${p.bank} xu`;
+    return `Đã rút ${amount} xu từ ngân hàng.\nVí: ${p.xu} xu | Ngân hàng: ${p.bank} xu`;
   }
 
   daily(id) {
@@ -184,7 +184,7 @@ class Economy {
     p.totalEarned += reward;
     p.lastDaily = now.toISOString();
     this._save();
-    return `🎁 DAILY REWARD!\n+${reward} xu\nVí: ${p.xu} xu`;
+    return `🎁 THƯỞNG HẰNG NGÀY!\n+${reward} xu\nVí: ${p.xu} xu`;
   }
 
   work(id) {
@@ -251,9 +251,9 @@ class Economy {
     const p = this.getPlayer(id);
     const winRate = p.gamesPlayed > 0 ? ((p.gamesWon / p.gamesPlayed) * 100).toFixed(1) : 0;
     let msg = `${p.displayName}\n`;
-    msg += `Level ${p.level} (${p.exp} EXP)\n`;
+    msg += `Cấp ${p.level} (${p.exp} điểm kinh nghiệm)\n`;
     msg += `Ví: ${p.xu} xu\n`;
-    msg += `Bank: ${p.bank} xu\n`;
+    msg += `Ngân hàng: ${p.bank} xu\n`;
     msg += `Cá đã bắt: ${p.fishCaught}\n`;
     msg += `Games: ${p.gamesPlayed} (thắng ${p.gamesWon}, ${winRate}%)\n`;
     msg += `Kho: ${p.inventory.length} items`;
@@ -269,7 +269,7 @@ class Economy {
     let msg = '🏆 TOP GIÀU NHẤT:\n';
     entries.forEach(e => {
       const medal = ['🥇', '🥈', '🥉'][e.rank - 1] || `${e.rank}.`;
-      msg += `${medal} ${e.name} - ${e.total} xu (Lv.${e.level})\n`;
+      msg += `${medal} ${e.name} - ${e.total} xu (Cấp ${e.level})\n`;
     });
     return msg;
   }

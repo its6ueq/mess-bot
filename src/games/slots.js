@@ -38,8 +38,8 @@ function play(ctx, betStr) {
     economy.addXu(player, win);
     economy.recordGame(player, true);
 
-    if (r1.symbol === '7️⃣') msg += `🔥 MEGA JACKPOT 777!!! +${win} xu`;
-    else if (r1.symbol === '💎') msg += `💎 JACKPOT!!! +${win} xu`;
+    if (r1.symbol === '7️⃣') msg += `🔥 SIÊU ĐỘC ĐẮC 777! +${win} xu`;
+    else if (r1.symbol === '💎') msg += `💎 TRÚNG ĐỘC ĐẮC! +${win} xu`;
     else msg += `🎉 BA ${r1.symbol}! x${multi}! +${win} xu`;
   } else if (hasPair) {
     const win = Math.floor(bet * 1.5);

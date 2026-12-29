@@ -23,7 +23,7 @@ function gems(ctx) {
     msg += `\n${gem.rarity.emoji} ${gem.name} [${gem.id}] x${count}`;
     msg += ` | ${gem.type === 'hunt' ? '+Săn' : gem.type === 'luck' ? '+May' : '+Lực'}: ${(gem.bonus * 100).toFixed(0)}%`;
   }
-  msg += `\n\n/gemequip <gemId> <animalUid> <slot 1-3>`;
+  msg += `\n\n/gemequip <mã ngọc> <mã thú> <vị trí 1–3>`;
   return msg;
 }
 
@@ -34,13 +34,13 @@ function gemEquip(ctx, args) {
   ensure(p);
 
   const parts = (args || '').trim().split(/\s+/);
-  if (parts.length < 3) return '/gemequip <gemId> <animalUid> <slot 1-3>';
+  if (parts.length < 3) return '/gemequip <mã ngọc> <mã thú> <vị trí 1–3>';
 
   const gemId = parts[0].toUpperCase();
   const animalUid = parseInt(parts[1]);
   const slot = parseInt(parts[2]) - 1;
 
-  if (slot < 0 || slot > 2) return '❌ Slot phải từ 1-3!';
+  if (slot < 0 || slot > 2) return '❌ Vị trí phải từ 1 đến 3!';
 
   const gem = D.GEM_BY_ID[gemId];
   if (!gem) return `❌ Không tìm thấy ngọc ${gemId}!`;
@@ -61,7 +61,7 @@ function gemEquip(ctx, args) {
   economy._save();
 
   const info = D.ANIMAL_BY_ID[animal.animalId];
-  return `💎 Đã lắp ${gem.name} vào ${info?.name || `#${animalUid}`} slot ${slot + 1}!`;
+  return `💎 Đã lắp ${gem.name} vào vị trí ${slot + 1} của ${info?.name || `#${animalUid}`}!`;
 }
 
 // === /gemremove <animalUid> <slot> ===
@@ -71,15 +71,15 @@ function gemRemove(ctx, args) {
   ensure(p);
 
   const parts = (args || '').trim().split(/\s+/);
-  if (parts.length < 2) return '/gemremove <animalUid> <slot 1-3>';
+  if (parts.length < 2) return '/gemremove <mã thú> <vị trí 1–3>';
 
   const animalUid = parseInt(parts[0]);
   const slot = parseInt(parts[1]) - 1;
-  if (slot < 0 || slot > 2) return '❌ Slot phải từ 1-3!';
+  if (slot < 0 || slot > 2) return '❌ Vị trí phải từ 1 đến 3!';
 
   const animal = (p.zoo || []).find(a => a.uid === animalUid);
   if (!animal) return `❌ Không tìm thấy thú #${animalUid}!`;
-  if (!animal.gems || !animal.gems[slot]) return `Slot ${slot + 1} trống!`;
+  if (!animal.gems || !animal.gems[slot]) return `Vị trí ${slot + 1} đang trống!`;
 
   const gemId = animal.gems[slot];
   animal.gems[slot] = null;
@@ -87,7 +87,7 @@ function gemRemove(ctx, args) {
   economy._save();
 
   const gem = D.GEM_BY_ID[gemId];
-  return `✅ Đã gỡ ${gem?.name || gemId} khỏi thú #${animalUid} slot ${slot + 1}.`;
+  return `✅ Đã gỡ ${gem?.name || gemId} ở vị trí ${slot + 1} của thú #${animalUid}.`;
 }
 
 module.exports = { gems, gemEquip, gemRemove, ensure };

@@ -272,7 +272,7 @@ async function readMessages(page, count = 20, members = []) {
     }, count, myId, members, MESSAGE_ROWS);
 
   } catch (err) {
-    console.log('[Bot] Loi doc messages:', err.message);
+    console.log('[Bot] Lỗi đọc tin nhắn:', err.message);
     return [];
   }
 }
@@ -634,7 +634,7 @@ async function readGroupMembers(page) {
 
     return members;
   } catch (error) {
-    console.log('[Bot] Khong doc het ID thanh vien:', error.message);
+    console.log('[Bot] Chưa đọc được hết ID thành viên:', error.message);
     return members;
   } finally {
     if (page.url() === url) {
@@ -712,7 +712,7 @@ async function scanUnreads(mainPage, includeThreadIds = []) {
       return threads;
     }, includeThreadIds);
   } catch (err) {
-    console.log('[Bot] Loi scan sidebar:', err.message);
+    console.log('[Bot] Lỗi đọc danh sách cuộc trò chuyện:', err.message);
     return [];
   }
 }

@@ -10,7 +10,7 @@ const ai = new AIChat();
 
 // Cau hinh test - dung ID thay vi ten
 let currentUserId = process.argv[2] || '100000000000001';  // Test user ID
-let currentUserName = process.argv[3] || 'TestUser';       // Display name
+let currentUserName = process.argv[3] || 'Người dùng thử';       // Display name
 let currentThread = 'cli-test';
 let isGroup = false;
 
@@ -25,14 +25,14 @@ const rl = readline.createInterface({
 });
 
 function updatePrompt() {
-  const mode = isGroup ? 'GRP' : 'DM';
+  const mode = isGroup ? 'NHÓM' : 'RIÊNG';
   rl.setPrompt(`[${mode}] ${currentUserName}(${currentUserId.slice(-6)})> `);
 }
 
 function printReply(text) {
   if (!text) return;
   if (typeof text === 'object' && text.file) {
-    console.log(`\x1b[36m[Bot]\x1b[0m [FILE] ${text.file}`);
+    console.log(`\x1b[36m[Bot]\x1b[0m [TỆP] ${text.file}`);
     if (text.text) console.log(`\x1b[36m[Bot]\x1b[0m ${text.text}`);
     return;
   }
@@ -50,16 +50,16 @@ async function processInput(line) {
 
     if (meta === 'help') {
       console.log(`
-\x1b[33m=== CLI META COMMANDS ===\x1b[0m
-  !help             - Hien thi huong dan nay
-  !user <id> [ten]  - Doi user (VD: !user 12345 Nguyen Duy)
-  !thread <id>      - Doi thread ID (hien tai: ${currentThread})
-  !group            - Toggle group/DM mode (hien tai: ${isGroup ? 'Group' : 'DM'})
-  !players          - Xem tat ca players trong DB
-  !users            - Xem user registry
-  !reset <id>       - Reset player data
-  !ai               - Check LM Studio status
-  !exit             - Thoat
+\x1b[33m=== LỆNH ĐIỀU KHIỂN CHẾ ĐỘ THỬ ===\x1b[0m
+  !help             - Hiện hướng dẫn này
+  !user <id> [tên]  - Đổi người dùng (ví dụ: !user 12345 Nguyễn Duy)
+  !thread <id>      - Đổi ID cuộc trò chuyện (hiện tại: ${currentThread})
+  !group            - Đổi chế độ nhóm hoặc tin nhắn riêng (hiện tại: ${isGroup ? 'Nhóm' : 'RIÊNG'})
+  !players          - Xem tất cả người chơi
+  !users            - Xem danh sách người dùng
+  !reset <id>       - Đặt lại dữ liệu người chơi
+  !ai               - Xem trạng thái LM Studio
+  !exit             - Thoát
 `);
       return;
     }
@@ -67,24 +67,24 @@ async function processInput(line) {
     if (meta === 'user') {
       if (parts.length >= 2) {
         currentUserId = parts[1];
-        currentUserName = parts.slice(2).join(' ') || `User_${currentUserId.slice(-4)}`;
+        currentUserName = parts.slice(2).join(' ') || `Người dùng ${currentUserId.slice(-4)}`;
         games.economy.updateUser(currentUserId, currentUserName);
         games.economy.getPlayer(currentUserId, currentUserName);
       }
-      console.log(`User -> ${currentUserName} (${currentUserId})`);
+      console.log(`Người dùng: ${currentUserName} (${currentUserId})`);
       updatePrompt();
       return;
     }
 
     if (meta === 'thread') {
       currentThread = parts[1] || currentThread;
-      console.log(`Thread -> ${currentThread}`);
+      console.log(`Cuộc trò chuyện: ${currentThread}`);
       return;
     }
 
     if (meta === 'group') {
       isGroup = !isGroup;
-      console.log(`Mode -> ${isGroup ? 'Group' : 'DM'}`);
+      console.log(`Chế độ: ${isGroup ? 'Nhóm' : 'RIÊNG'}`);
       updatePrompt();
       return;
     }
@@ -92,10 +92,10 @@ async function processInput(line) {
     if (meta === 'players') {
       const players = games.economy.players;
       const ids = Object.keys(players);
-      if (!ids.length) { console.log('Chua co player nao.'); return; }
+      if (!ids.length) { console.log('Chưa có người chơi nào.'); return; }
       for (const id of ids) {
         const p = players[id];
-        console.log(`  ${p.displayName || p.id} (${id}): ${p.xu} xu, bank ${p.bank}, lv${p.level}`);
+        console.log(`  ${p.displayName || p.id} (${id}): ${p.xu} xu trong ví, ngân hàng ${p.bank}, cấp ${p.level}`);
       }
       return;
     }
@@ -103,7 +103,7 @@ async function processInput(line) {
     if (meta === 'users') {
       const users = games.economy.users;
       const ids = Object.keys(users);
-      if (!ids.length) { console.log('Chua co user nao.'); return; }
+      if (!ids.length) { console.log('Chưa có người dùng nào.'); return; }
       for (const id of ids) {
         console.log(`  ${users[id].name} -> ${id}`);
       }
@@ -115,26 +115,26 @@ async function processInput(line) {
       if (id && games.economy.players[id]) {
         delete games.economy.players[id];
         games.economy._save();
-        console.log(`Reset player: ${id}`);
+        console.log(`Đã đặt lại dữ liệu người chơi: ${id}`);
       } else {
-        console.log('Player khong ton tai. Dung ID, khong phai ten.');
+        console.log('Không tìm thấy người chơi. Nhập ID của người chơi để đặt lại dữ liệu.');
       }
       return;
     }
 
     if (meta === 'ai') {
       const health = await ai.checkHealth();
-      console.log(`LM Studio: ${health.online ? 'ONLINE' : 'OFFLINE'}`);
-      if (health.models?.length) console.log(`Models: ${health.models.join(', ')}`);
+      console.log(`LM Studio: ${health.online ? 'đang hoạt động' : 'ngoại tuyến'}`);
+      if (health.models?.length) console.log(`Mô hình: ${health.models.join(', ')}`);
       return;
     }
 
     if (meta === 'exit' || meta === 'quit') {
-      console.log('Bye!');
+      console.log('Tạm biệt!');
       process.exit(0);
     }
 
-    console.log('Meta command khong hop le. !help de xem.');
+    console.log('Lệnh điều khiển không hợp lệ. Gõ !help để xem các lệnh.');
     return;
   }
 
@@ -171,7 +171,7 @@ async function processInput(line) {
   }
 
   if (parsed.ignored) {
-    console.log('\x1b[90m(Group: khong mention bot, bo qua)\x1b[0m');
+    console.log('\x1b[90m(Bỏ qua tin nhắn nhóm vì chưa gắn thẻ bot)\x1b[0m');
     return;
   }
 
@@ -191,7 +191,7 @@ async function processInput(line) {
         const reply = await ai.chat(currentThread, parsed.args || '', currentUserName);
         printReply(reply);
       } else {
-        printReply('AI dang offline.');
+        printReply('AI đang ngoại tuyến.');
       }
       return;
     }
@@ -202,15 +202,15 @@ async function processInput(line) {
     }
 
     if (cmd === 'code') {
-      if (!parsed.args) { printReply('/code <mo ta>\nVD: /code ham tinh giai thua python'); return; }
+      if (!parsed.args) { printReply('/code <mô tả>\nVí dụ: /code hàm tính giai thừa bằng Python'); return; }
       const health = await ai.checkHealth();
-      if (!health.online) { printReply('AI dang offline.'); return; }
+      if (!health.online) { printReply('AI đang ngoại tuyến.'); return; }
       const messages = [
-        { role: 'system', content: 'Ban la lap trinh vien. Viet code ngan gon, sach. Chi tra ve code va giai thich ngan. KHONG dung markdown formatting.' },
+        { role: 'system', content: 'Bạn là lập trình viên. Viết mã ngắn gọn, dễ đọc. Chỉ trả về mã và lời giải thích ngắn. Không dùng Markdown.' },
         { role: 'user', content: parsed.args },
       ];
       const reply = await ai.callLMStudio(messages, { temperature: 0.3, maxTokens: 1500 });
-      printReply(reply ? reply.substring(0, 2000) : 'AI khong tra loi duoc.');
+      printReply(reply ? reply.substring(0, 2000) : 'AI chưa trả lời được.');
       return;
     }
 
@@ -225,7 +225,7 @@ async function processInput(line) {
     const result = handleCommand(parsed.command, parsed.args, ctx);
     if (result) { printReply(result); return; }
 
-    printReply(`Khong hieu "${parsed.command}". /help de xem.`);
+    printReply(`Không hiểu "${parsed.command}". Gõ /help để xem các lệnh.`);
     return;
   }
 
@@ -233,21 +233,21 @@ async function processInput(line) {
   if (!isGroup) {
     const auto = checkAutoReply(parsed.raw);
     if (auto) { printReply(auto); return; }
-    console.log('\x1b[90m(Khong match rule nao, khong reply)\x1b[0m');
+    console.log('\x1b[90m(Chưa có quy tắc tự trả lời phù hợp)\x1b[0m');
   }
 }
 
 // === START ===
 console.log(`
 \x1b[33m╔══════════════════════════════════╗
-║   MESSENGER BOT - CLI Test Tool  ║
-║   ID-based System                ║
+║   BOT MESSENGER - CHẾ ĐỘ THỬ  ║
+║   Nhận diện người dùng bằng ID  ║
 ╚══════════════════════════════════╝\x1b[0m
 
-User: ${currentUserName} (${currentUserId})
-Thread: ${currentThread} | Mode: DM
-Go \x1b[33m!help\x1b[0m de xem meta commands.
-Go \x1b[33m/help\x1b[0m de xem bot commands.
+Người dùng: ${currentUserName} (${currentUserId})
+Cuộc trò chuyện: ${currentThread} | Tin nhắn riêng
+Gõ \x1b[33m!help\x1b[0m để xem các lệnh điều khiển.
+Gõ \x1b[33m/help\x1b[0m để xem các lệnh của bot.
 `);
 
 updatePrompt();
@@ -259,6 +259,6 @@ rl.on('line', async (line) => {
 });
 
 rl.on('close', () => {
-  console.log('\nBye!');
+  console.log('\nTạm biệt!');
   process.exit(0);
 });

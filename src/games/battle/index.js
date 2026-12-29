@@ -177,7 +177,7 @@ function processWeaponEffect(attacker, target, damage, allEnemies, allAllies, lo
     case 'lifesteal': {
       const heal = Math.floor(damage * 0.10);
       attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
-      log.push(`  💍 ${attacker.name} hút ${heal} HP!`);
+      log.push(`  💍 ${attacker.name} hút ${heal} máu!`);
       break;
     }
     case 'aura': case 'reflect': case 'dodge': case 'doubleStrike':
@@ -209,7 +209,7 @@ function simulateBattle(teamA, teamB) {
           a.def = Math.floor(a.def * 1.10); a.mr = Math.floor(a.mr * 1.10);
           a.hp = Math.floor(a.hp * 1.10); a.maxHp = Math.floor(a.maxHp * 1.10);
         }
-        log.push(`👑 ${e.name} Hào quang! (+10% team)`);
+        log.push(`👑 ${e.name} Hào quang! (tăng 10% chỉ số cả đội)`);
       }
     }
   }
@@ -288,7 +288,7 @@ function battle(ctx, args) {
   const p = economy.getPlayer(player);
   huntModule.ensure(p);
   const teamUids = p.team.filter(uid => uid !== null);
-  if (teamUids.length === 0) return '🚫 Chưa có team! /hunt bắt thú → /team set 1 <#uid>';
+  if (teamUids.length === 0) return '🚫 Chưa có đội hình! /hunt bắt thú → /team set 1 <#uid>';
 
   const now = Date.now();
   if (p.lastBattle && now - new Date(p.lastBattle).getTime() < D.BATTLE_COOLDOWN) {
@@ -305,7 +305,7 @@ function battle(ctx, args) {
     const entity = createBattleEntity(entry, p);
     if (entity) playerTeam.push(entity);
   }
-  if (playerTeam.length === 0) return '🚫 Team trống!';
+  if (playerTeam.length === 0) return '🚫 Đội hình trống!';
 
   let isPvP = false, opponentTeam, opponentName = 'Quái Vật Hoang';
   const targetArg = (args || '').trim();
@@ -316,7 +316,7 @@ function battle(ctx, args) {
     if (targetId && targetId !== player) {
       const op = economy.getPlayer(targetId);
       huntModule.ensure(op);
-      if ((op.team || []).filter(u => u).length === 0) return '🚫 Đối thủ chưa có team!';
+      if ((op.team || []).filter(u => u).length === 0) return '🚫 Đối thủ chưa có đội hình!';
       opponentTeam = [];
       for (const uid of op.team) {
         if (!uid) continue;
@@ -325,7 +325,7 @@ function battle(ctx, args) {
         const entity = createBattleEntity(entry, op);
         if (entity) opponentTeam.push(entity);
       }
-      if (opponentTeam.length === 0) return '🚫 Team đối thủ lỗi!';
+      if (opponentTeam.length === 0) return '🚫 Đội hình đối thủ lỗi!';
       isPvP = true;
       opponentName = economy.getDisplayName ? economy.getDisplayName(targetId) || `@${targetId}` : `@${targetId}`;
     }
@@ -337,11 +337,11 @@ function battle(ctx, args) {
 
   const { result, log } = simulateBattle([...playerTeam], [...opponentTeam]);
 
-  let msg = `⚔️ BATTLE${isPvP ? ` vs ${opponentName}` : ''}\n`;
-  msg += `📋 Bạn: ${playerTeam.map(e => `${e.rarity.emoji}${e.name} Lv${e.level}`).join(', ')}\n`;
+  let msg = `⚔️ TRẬN ĐẤU${isPvP ? ` đấu với ${opponentName}` : ''}\n`;
+  msg += `📋 Bạn: ${playerTeam.map(e => `${e.rarity.emoji}${e.name} Cấp ${e.level}`).join(', ')}\n`;
   msg += `👹 ${opponentName}: ${opponentTeam.map(e => {
     const wpTag = e.weapon ? ` 🔧${e.weapon.name}` : '';
-    return `${e.rarity.emoji}${e.name} Lv${e.level}${wpTag}`;
+    return `${e.rarity.emoji}${e.name} Cấp ${e.level}${wpTag}`;
   }).join(', ')}\n`;
 
   const showLog = log.slice(-12);
@@ -351,7 +351,7 @@ function battle(ctx, args) {
 
   if (result === 'A') {
     const xp = D.BATTLE_XP_WIN;
-    msg += `\n🏆 THẮNG! +${xp} EXP`;
+    msg += `\n🏆 THẮNG! +${xp} điểm kinh nghiệm`;
     addTeamXP(p, xp);
     const xu = 20 + Math.floor(Math.random() * 30);
     economy.addXu(player, xu);
@@ -363,11 +363,11 @@ function battle(ctx, args) {
     }
   } else if (result === 'B') {
     const xp = D.BATTLE_XP_LOSE;
-    msg += `\n😞 THUA! +${xp} EXP`;
+    msg += `\n😞 THUA! +${xp} điểm kinh nghiệm`;
     addTeamXP(p, xp);
   } else {
     const xp = D.BATTLE_XP_TIE;
-    msg += `\n🤝 HOÀ! +${xp} EXP`;
+    msg += `\n🤝 HOÀ! +${xp} điểm kinh nghiệm`;
     addTeamXP(p, xp);
   }
 

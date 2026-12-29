@@ -22,16 +22,16 @@ function start(ctx, betStr) {
     if (pT === 21 && dT === 21) {
       economy.addXu(player, bet);
       economy.recordGame(player, false);
-      return msg + '🤝 CẢ HAI BLACKJACK! Hòa - trả lại tiền.';
+      return msg + '🤝 CẢ HAI ĐỀU XÌ DÁCH! Hòa, đã hoàn xu.';
     }
     if (pT === 21) {
       const win = Math.floor(bet * 2.5);
       economy.addXu(player, win);
       economy.recordGame(player, true);
-      return msg + `🎉 BLACKJACK! Thắng ${win} xu`;
+      return msg + `🎉 XÌ DÁCH! Thắng ${win} xu`;
     }
     economy.recordGame(player, false);
-    return msg + `💀 Nhà cái BLACKJACK! Thua ${bet} xu`;
+    return msg + `💀 Nhà cái xì dách! Thua ${bet} xu`;
   }
 
   const session = {
@@ -111,7 +111,7 @@ function handleInput(ctx, text) {
     if (isAces) {
       h1.done = true;
       h2.done = true;
-      const note = `🃏 Tách Aces!\nTay 1: ${show(h1.cards)} = ${total(h1.cards)}\nTay 2: ${show(h2.cards)} = ${total(h2.cards)}`;
+      const note = `🃏 Tách cặp át!\nTay 1: ${show(h1.cards)} = ${total(h1.cards)}\nTay 2: ${show(h2.cards)} = ${total(h2.cards)}`;
       return dealerPlay(ctx, note);
     }
 
@@ -121,9 +121,9 @@ function handleInput(ctx, text) {
   // ── DOUBLE DOWN ──────────────────────────────────────────────────────────
   if (cmd === 'double' || cmd === 'dd') {
     if (!isF)
-      return '❌ Chỉ được double down ở 2 lá đầu của tay!';
+      return '❌ Chỉ được gấp đôi tiền cược khi tay bài có hai lá!';
     if (!canDoubleDown(h.cards))
-      return '❌ Chỉ double down khi tổng là 9, 10, hoặc 11!';
+      return '❌ Chỉ được gấp đôi tiền cược khi có 9, 10 hoặc 11 điểm!';
     if (economy.getBalance(session.player).xu < h.bet)
       return `❌ Không đủ xu! Cần thêm ${h.bet} xu.`;
 
@@ -134,7 +134,7 @@ function handleInput(ctx, text) {
     if (total(h.cards) > 21) h.busted = true;
 
     const pT   = total(h.cards);
-    const note = `🃏 Double Down → ${show(h.cards)} = ${pT}${h.busted ? ' 💥 Bust!' : ''}`;
+    const note = `🃏 Gấp đôi tiền cược → ${show(h.cards)} = ${pT}${h.busted ? ' 💥 Quắc!' : ''}`;
     return advanceHand(ctx, note);
   }
 
@@ -146,7 +146,7 @@ function handleInput(ctx, text) {
     if (pT > 21) {
       h.done   = true;
       h.busted = true;
-      return advanceHand(ctx, `Bạn: ${show(h.cards)} = ${pT} 💥 Bust!`);
+      return advanceHand(ctx, `Bạn: ${show(h.cards)} = ${pT} 💥 Quắc!`);
     }
     if (pT === 21) {
       h.done = true;
@@ -193,7 +193,7 @@ function dealerPlay(ctx, note) {
 
   const lines = [];
   if (note) lines.push(note, '');
-  lines.push(`Nhà cái: ${show(session.dHand)} = ${dT}${dT > 21 ? ' 💥 Bust!' : ''}`);
+  lines.push(`Nhà cái: ${show(session.dHand)} = ${dT}${dT > 21 ? ' 💥 Quắc!' : ''}`);
   lines.push('');
 
   const n = session.hands.length;
@@ -254,57 +254,57 @@ function getHint(cards, dUpcard, canSpl, canDD) {
       return '💡 Gợi ý: KHÔNG TÁCH (20 điểm cực mạnh, giữ nguyên)';
     if (rank === '5')
       return canDD && dVal <= 9
-        ? '💡 Gợi ý: DOUBLE DOWN (cặp 5 = 10 điểm, tối ưu để double)'
+        ? '💡 Gợi ý: GẤP ĐÔI TIỀN CƯỢC (cặp 5 = 10 điểm, nên gấp đôi tiền cược)'
         : '💡 Gợi ý: RÚT (cặp 5 = 10 điểm, không tách)';
     if (rank === '4')
       return '💡 Gợi ý: KHÔNG TÁCH (8 điểm, tốt để rút lên 18)';
     if (rank === '2' || rank === '3')
       return dVal <= 7
-        ? `💡 Gợi ý: TÁCH (dealer ${dVal} yếu, mỗi tay có cơ hội)`
-        : '💡 Gợi ý: RÚT (dealer mạnh, không nên tách)';
+        ? `💡 Gợi ý: TÁCH (nhà cái ${dVal} yếu, mỗi tay có cơ hội)`
+        : '💡 Gợi ý: RÚT (nhà cái mạnh, không nên tách)';
     if (rank === '6')
       return dVal <= 6
-        ? `💡 Gợi ý: TÁCH (dealer ${dVal} yếu, để dealer bust)`
-        : '💡 Gợi ý: RÚT (dealer mạnh)';
+        ? `💡 Gợi ý: TÁCH (nhà cái ${dVal} yếu, nhà cái dễ bị quắc)`
+        : '💡 Gợi ý: RÚT (nhà cái mạnh)';
     if (rank === '7')
       return dVal <= 7
-        ? `💡 Gợi ý: TÁCH (dealer ${dVal} yếu/bằng)`
-        : '💡 Gợi ý: RÚT (dealer mạnh hơn)';
+        ? `💡 Gợi ý: TÁCH (nhà cái ${dVal} yếu/bằng)`
+        : '💡 Gợi ý: RÚT (nhà cái mạnh hơn)';
     if (rank === '9') {
       if (dVal === 7 || dVal >= 10)
-        return '💡 Gợi ý: DỪNG (9+9=18, dealer không vượt được)';
-      return `💡 Gợi ý: TÁCH (18 chưa đủ mạnh vs dealer ${dVal})`;
+        return '💡 Gợi ý: DỪNG (9+9=18, nhà cái không vượt được)';
+      return `💡 Gợi ý: TÁCH (18 chưa đủ mạnh so với nhà cái ${dVal})`;
     }
   }
 
   // 2. Soft hand (có A tính 11)
   if (soft) {
-    if (pT >= 19) return '💡 Gợi ý: DỪNG (soft 19+ an toàn)';
+    if (pT >= 19) return '💡 Gợi ý: DỪNG (bài mềm 19+ an toàn)';
     if (pT === 18) return dVal <= 8
-      ? '💡 Gợi ý: DỪNG (soft 18 vs dealer yếu/trung)'
-      : '💡 Gợi ý: RÚT (soft 18 vs dealer mạnh 9/10/A)';
+      ? '💡 Gợi ý: DỪNG (bài mềm 18 so với nhà cái yếu/trung)'
+      : '💡 Gợi ý: RÚT (bài mềm 18 so với nhà cái mạnh 9/10/A)';
     if (pT === 17 && canDD && dVal >= 3 && dVal <= 6)
-      return '💡 Gợi ý: DOUBLE DOWN (soft 17 vs dealer yếu 3-6)';
+      return '💡 Gợi ý: GẤP ĐÔI TIỀN CƯỢC (bài mềm 17 so với nhà cái yếu 3-6)';
     if (pT <= 17)
-      return '💡 Gợi ý: RÚT (soft ≤17)';
+      return '💡 Gợi ý: RÚT (bài mềm ≤17)';
   }
 
   // 3. Hard hand
   if (pT >= 17) return '💡 Gợi ý: DỪNG (≥17 an toàn)';
   if (pT >= 13) return dVal <= 6
-    ? `💡 Gợi ý: DỪNG (${pT} vs dealer ${dVal} yếu - chờ dealer bust)`
-    : `💡 Gợi ý: RÚT (dealer ${dVal} mạnh)`;
+    ? `💡 Gợi ý: DỪNG (${pT} so với nhà cái ${dVal} yếu - chờ nhà cái bị quắc)`
+    : `💡 Gợi ý: RÚT (nhà cái ${dVal} mạnh)`;
   if (pT === 12) return dVal >= 4 && dVal <= 6
-    ? '💡 Gợi ý: DỪNG (dealer 4-6 rất dễ bust)'
+    ? '💡 Gợi ý: DỪNG (nhà cái 4-6 rất dễ bị quắc)'
     : '💡 Gợi ý: RÚT';
   if (pT === 11) return canDD
-    ? '💡 Gợi ý: DOUBLE DOWN (11 điểm - tối ưu nhất)'
+    ? '💡 Gợi ý: GẤP ĐÔI TIỀN CƯỢC (11 điểm - tối ưu nhất)'
     : '💡 Gợi ý: RÚT';
   if (pT === 10) return canDD && dVal <= 9
-    ? '💡 Gợi ý: DOUBLE DOWN (10 vs dealer ≤9)'
+    ? '💡 Gợi ý: GẤP ĐÔI TIỀN CƯỢC (10 so với nhà cái ≤9)'
     : '💡 Gợi ý: RÚT';
   if (pT === 9) return canDD && dVal >= 3 && dVal <= 6
-    ? '💡 Gợi ý: DOUBLE DOWN (9 vs dealer 3-6)'
+    ? '💡 Gợi ý: GẤP ĐÔI TIỀN CƯỢC (9 so với nhà cái 3-6)'
     : '💡 Gợi ý: RÚT';
   return '💡 Gợi ý: RÚT';
 }

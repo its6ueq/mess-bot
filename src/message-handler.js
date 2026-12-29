@@ -202,10 +202,10 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
           await fs.promises.unlink(file).catch(() => {});
         }
       } catch (e) {
-        console.log('[Card] loi render:', e.message);
+        console.log('[Ảnh hồ sơ] Lỗi tạo ảnh:', e.message);
       }
       const rank = data.rank ? `\n🏆 Hạng #${data.rank}` : '';
-      return `⭐ ${data.name}\nLevel ${data.level} (${data.exp}/${data.expNeed} EXP)\n💰 Ví: ${data.xu} xu | 🏦 Bank: ${data.bank} xu${rank}`;
+      return `⭐ ${data.name}\nCấp ${data.level} (${data.exp}/${data.expNeed} điểm kinh nghiệm)\n💰 Ví: ${data.xu} xu | 🏦 Ngân hàng: ${data.bank} xu${rank}`;
     }
 
     // Leaderboard ảnh: /top, /bxh, /leaderboard -> render PNG bảng xếp hạng + hạng người gửi
@@ -224,7 +224,7 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
           await fs.promises.unlink(file).catch(() => {});
         }
       } catch (e) {
-        console.log('[LB] loi render:', e.message);
+        console.log('[Xếp hạng] Lỗi tạo ảnh:', e.message);
       }
       return games.economy.top();
     }
@@ -250,17 +250,17 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
 
     // ─── AI tiện ích (dùng DeepSeek qua bot.ai.ask) ───
     if (cmd === 'dich' || cmd === 'translate') {
-      if (!parsed.args) return 'Dịch gì nào? VD: /dich hello world';
+      if (!parsed.args) return 'Nhập nội dung cần dịch. Ví dụ: /dich Chào mọi người';
       const sys = 'Bạn là công cụ dịch thuật. Nếu văn bản là tiếng Việt thì dịch sang tiếng Anh, nếu là ngôn ngữ khác thì dịch sang tiếng Việt. CHỈ trả về bản dịch, không thêm giải thích, không markdown.';
       const r = await bot.ai.ask(sys, parsed.args, { temperature: 0.3 });
-      return r || 'Miku đang offline, thử lại sau nhé.';
+      return r || 'Miku đang ngoại tuyến. Thử lại sau nhé.';
     }
 
     if (cmd === 'hoi' || cmd === 'ask') {
-      if (!parsed.args) return 'Hỏi gì nào? VD: /hoi thủ đô nước Pháp là gì';
+      if (!parsed.args) return 'Nhập câu hỏi. Ví dụ: /hoi Thủ đô nước Pháp là gì?';
       const sys = 'Bạn là trợ lý kiến thức thân thiện. Trả lời ngắn gọn, chính xác bằng tiếng Việt. Không dùng markdown.';
       const r = await bot.ai.ask(sys, parsed.args, { temperature: 0.5 });
-      return r || 'Miku đang offline, thử lại sau nhé.';
+      return r || 'Miku đang ngoại tuyến. Thử lại sau nhé.';
     }
 
     if (cmd === 'tomtat' || cmd === 'summary') {
@@ -271,7 +271,7 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
       const transcript = msgs.map(m => `${m.isMe ? 'Bot' : m.sender}: ${m.text}`).join('\n').substring(0, 6000);
       const sys = 'Bạn tóm tắt hội thoại. Tóm tắt ngắn gọn các ý chính bằng tiếng Việt theo gạch đầu dòng (dùng dấu -). Không dùng markdown.';
       const r = await bot.ai.ask(sys, `Tóm tắt cuộc trò chuyện sau:\n${transcript}`, { temperature: 0.4 });
-      return r ? `📝 TÓM TẮT (${msgs.length} tin):\n${r}` : 'Miku đang offline, thử lại sau nhé.';
+      return r ? `📝 TÓM TẮT (${msgs.length} tin):\n${r}` : 'Miku đang ngoại tuyến. Thử lại sau nhé.';
     }
 
     if (cmd === 'roast' || cmd === 'cakhia' || cmd === 'khen') {
@@ -287,7 +287,7 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
         ? 'Bạn là cao thủ cà khịa hài hước. Cà khịa (roast) người được nhắc tên một cách vui nhộn, châm biếm nhẹ nhàng bằng tiếng Việt, 1-2 câu. Hài hước chứ KHÔNG xúc phạm nặng, không phân biệt vùng miền/giới tính/ngoại hình thô tục. Không markdown.'
         : 'Bạn hãy khen ngợi người được nhắc tên một cách chân thành, dễ thương và tích cực bằng tiếng Việt, 1-2 câu. Không markdown.';
       const r = await bot.ai.ask(sys, `${roast ? 'Cà khịa' : 'Khen'} người tên "${name}".`, { temperature: 0.9 });
-      return r || 'Miku đang offline, thử lại sau nhé.';
+      return r || 'Miku đang ngoại tuyến. Thử lại sau nhé.';
     }
 
     if (cmd === 'tarot' || cmd === 'rutbai' || cmd === 'boibai' || cmd === 'boi') {
@@ -307,7 +307,7 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
       const [vi, en, e] = TAROT[Math.floor(Math.random() * TAROT.length)];
       const sys = `Bạn là Miku - thầy bói tarot dễ thương, huyền bí pha chút hài hước. Người dùng vừa rút lá "${vi}" (${en}). Hãy luận giải NGẮN GỌN (3-4 câu) bằng tiếng Việt về tình yêu, công việc và may mắn hôm nay theo ý nghĩa lá này. Xưng "em", gọi người dùng là "Onii-chan". Không markdown.`;
       const r = await bot.ai.ask(sys, `Rút lá ${vi} cho ${ctx.sender}.`, { temperature: 0.9 });
-      return `${e} Lá bài của Onii-chan: ${vi} (${en})\n\n${r || 'Miku đang bận xem sao, thử lại sau nhé~'}`;
+      return `${e} Lá bài của bạn: ${vi}\n\n${r || 'Miku đang bận xem sao, thử lại sau nhé~'}`;
     }
 
     if (cmd === 'avatar' || cmd === 'avt') {
@@ -330,7 +330,7 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
           await fs.promises.unlink(fp).catch(() => {});
         }
       } catch (e) {
-        console.log('[Avatar] loi:', e.message);
+        console.log('[Ảnh đại diện] Lỗi:', e.message);
         return 'Lỗi khi lấy ảnh đại diện.';
       }
     }
@@ -339,10 +339,10 @@ async function processMessage(msg, threadId, isGroup, tabPage, bot) {
     if (cmd === 'debug' || cmd === 'bug') {
       const domReader = require('./dom-reader');
       const msgs = await domReader.readMessages(tabPage, 10);
-      let r = `DEBUG (${msgs.length} tin):\n`;
-      msgs.forEach((m, i) => r += `${i + 1}. [${m.isMe ? 'ME' : `${m.sender}(${m.senderId})`}] ${m.text.substring(0, 50)}\n`);
-      r += `Thread: ${threadId} | Group: ${isGroup} | Tabs: ${bot.tabs.size}`;
-      r += `\nYour ID: ${senderId}`;
+      let r = `THÔNG TIN GỠ LỖI (${msgs.length} tin):\n`;
+      msgs.forEach((m, i) => r += `${i + 1}. [${m.isMe ? 'Bot' : `${m.sender} (${m.senderId})`}] ${m.text.substring(0, 50)}\n`);
+      r += `Cuộc trò chuyện: ${threadId} | Là nhóm: ${isGroup ? 'Có' : 'Không'} | Số tab: ${bot.tabs.size}`;
+      r += `\nID của bạn: ${senderId}`;
       return r;
     }
 

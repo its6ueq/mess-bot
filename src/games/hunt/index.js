@@ -56,7 +56,7 @@ function hunt(ctx) {
     p.huntAlbum[animal.id]++;
 
     msg += `\n${rarity.emoji} ${animal.name} [${animal.id}] #${uid}`;
-    msg += ` | HP:${animal.hp} ATK:${animal.atk} AP:${animal.ap} DEF:${animal.def}`;
+    msg += ` | Máu: ${animal.hp} Công vật lý: ${animal.atk} Sức mạnh phép: ${animal.ap} Giáp: ${animal.def}`;
   }
 
   // Chance tìm treasure crate

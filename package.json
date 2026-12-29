@@ -1,7 +1,7 @@
 {
   "name": "messenger-bot",
   "version": "1.0.0",
-  "description": "Facebook Messenger auto-reply bot via Brave + Puppeteer",
+  "description": "Bot tự động trả lời trên Facebook Messenger qua Brave và Puppeteer",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

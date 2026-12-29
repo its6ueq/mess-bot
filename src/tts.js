@@ -49,7 +49,7 @@ let pythonCmd = null;
 function generate(text, options = {}) {
   return new Promise((resolve) => {
     if (!text || !text.trim()) {
-      resolve('/tts <text>\nVD: /tts Xin chao cac ban\n\nVoices: vi, vi-m, en, en-m, ja, ko, zh\nVD: /tts --voice en Hello world');
+      resolve('/tts <văn bản>\nVD: /tts Xin chào các bạn\n\nGiọng đọc: vi, vi-m, en, en-m, ja, ko, zh\nVD: /tts --voice vi Xin chào');
       return;
     }
 
@@ -57,7 +57,7 @@ function generate(text, options = {}) {
     if (!pythonCmd) {
       pythonCmd = findPython();
       if (!pythonCmd) {
-        resolve('Loi: Khong tim thay Python! Can cai dat Python va edge-tts.');
+        resolve('Không tìm thấy Python. Cần cài Python và edge-tts.');
         return;
       }
     }
@@ -76,9 +76,9 @@ function generate(text, options = {}) {
 
     execFile(pythonCmd, args, { timeout: 30000, encoding: 'utf-8' }, (err, stdout, stderr) => {
       if (err) {
-        console.log('[TTS] Error:', err.message);
-        if (stderr) console.log('[TTS] Stderr:', stderr);
-        resolve('Loi TTS! Kiem tra Python va edge-tts da cai chua.\npip install edge-tts');
+        console.log('[Đọc văn bản] Lỗi:', err.message);
+        if (stderr) console.log('[Đọc văn bản] Chi tiết lỗi:', stderr);
+        resolve('Lỗi đọc văn bản. Hãy kiểm tra xem đã cài Python và edge-tts chưa.\npip install edge-tts');
         return;
       }
 
@@ -90,10 +90,10 @@ function generate(text, options = {}) {
         } else if (fs.existsSync(outputFile)) {
           resolve({ file: outputFile, text: null });
         } else {
-          resolve('Loi: File audio khong duoc tao!');
+          resolve('Không tạo được tệp âm thanh!');
         }
       } else {
-        resolve('Loi TTS: ' + output);
+        resolve('Lỗi đọc văn bản: ' + output);
       }
     });
   });
@@ -137,18 +137,18 @@ function parseArgs(argsStr) {
 async function handleTTS(argsStr) {
   const { text, voice, speed } = parseArgs(argsStr);
   if (!text) {
-    let msg = '/tts <text> - Chuyen text thanh giong noi\n\n';
-    msg += 'Options:\n';
-    msg += '  --voice <name> - Chon giong (mac dinh: vi)\n';
-    msg += '  --speed <0.5-2.0> - Toc do noi\n\n';
-    msg += 'Voices:\n';
+    let msg = '/tts <văn bản> - Đọc văn bản thành tiếng\n\n';
+    msg += 'Tùy chọn:\n';
+    msg += '  --voice <tên giọng> - Chọn giọng đọc (mặc định là vi)\n';
+    msg += '  --speed <0.5-2.0> - Tốc độ đọc\n\n';
+    msg += 'Giọng đọc có sẵn\n';
     for (const [key, val] of Object.entries(VOICES)) {
       msg += `  ${key}: ${val}\n`;
     }
-    msg += '\nVD:\n';
-    msg += '/tts Xin chao\n';
-    msg += '/tts --voice en Hello world\n';
-    msg += '/tts --voice vi-m --speed 1.2 Nhanh hon';
+    msg += '\nVí dụ\n';
+    msg += '/tts Xin chào\n';
+    msg += '/tts --voice vi Xin chào\n';
+    msg += '/tts --voice vi-m --speed 1.2 Nhanh hơn';
     return msg;
   }
 

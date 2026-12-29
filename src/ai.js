@@ -8,7 +8,7 @@ class AIChat {
     this.detectedModel = null; // auto-detect tu LM Studio
     // Uu tien DeepSeek neu co API key
     this.useDeepSeek = !!config.deepseekApiKey;
-    if (this.useDeepSeek) console.log(`[AI] Dung DeepSeek: ${config.deepseekModel}`);
+    if (this.useDeepSeek) console.log(`[AI] Sử dụng DeepSeek: ${config.deepseekModel}`);
   }
 
   // Endpoint chat completions theo provider
@@ -65,7 +65,7 @@ QUY TẮC:
     prompt += '\n';
 
     if (style.samples && style.samples.length > 0) {
-      prompt += '\nBat chuoc phong cach nhan tin:\n';
+      prompt += '\nViết theo phong cách nhắn tin trong các ví dụ sau:\n';
       style.samples.slice(0, 20).forEach((s, i) => {
         prompt += `${i + 1}. "${s}"\n`;
       });
@@ -98,7 +98,7 @@ QUY TẮC:
         const models = data.data || [];
         if (models.length > 0) {
           this.detectedModel = models[0].id;
-          console.log(`[AI] Auto-detect model: ${this.detectedModel}`);
+          console.log(`[AI] Đã nhận diện mô hình: ${this.detectedModel}`);
           return this.detectedModel;
         }
       }
@@ -141,7 +141,7 @@ QUY TẮC:
       const data = await response.json();
       return data.choices?.[0]?.message?.content || null;
     } catch (error) {
-      console.error('[AI] API error:', error.message);
+      console.error('[AI] Lỗi gọi API:', error.message);
       return null;
     }
   }
@@ -166,7 +166,7 @@ QUY TẮC:
       history.push({ role: 'assistant', content: reply });
       return reply.substring(0, 2000); // Gioi han do dai
     }
-    return 'AI khong tra loi duoc.';
+    return 'AI chưa trả lời được.';
   }
 
   // Hoi AI mot cau bat ky (khong persona Miku). Dung cho /dich /hoi /tomtat /roast /khen.
@@ -187,20 +187,20 @@ QUY TẮC:
     const messages = [
       {
         role: 'system',
-        content: 'Ban la code reviewer chuyen nghiep. Review ngan gon, chi ra loi va cach fix. Tra loi bang tieng Viet, KHONG dung markdown.',
+        content: 'Bạn là người rà soát mã nguồn. Nhận xét ngắn gọn, chỉ ra lỗi và cách sửa. Trả lời bằng tiếng Việt, không dùng Markdown.',
       },
       {
         role: 'user',
-        content: `Review code ${lang || ''}:\n${code}`,
+        content: `Rà soát mã ${lang || ''}:\n${code}`,
       },
     ];
     const reply = await this.callLMStudio(messages, { temperature: 0.3, maxTokens: 1024 });
-    return reply ? reply.substring(0, 2000) : 'AI khong tra loi duoc.';
+    return reply ? reply.substring(0, 2000) : 'AI chưa trả lời được.';
   }
 
   clearHistory(threadId) {
     this.conversationHistory.delete(threadId);
-    return 'Da xoa lich su AI!';
+    return 'Đã xóa lịch sử trò chuyện với AI!';
   }
 
   async checkHealth() {
@@ -220,7 +220,7 @@ QUY TẮC:
         // Auto-detect model dang load
         if (models.length > 0 && !this.detectedModel) {
           this.detectedModel = models[0].id;
-          console.log(`[AI] Auto-detect model: ${this.detectedModel}`);
+          console.log(`[AI] Đã nhận diện mô hình: ${this.detectedModel}`);
         }
         return { online: true, models: models.map(m => m.id) };
       }

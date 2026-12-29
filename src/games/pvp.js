@@ -22,22 +22,22 @@ function challengeGame(ctx, args, gameType, parseArgsFn, opts = {}) {
   const minBet = opts.minBet || 10;
 
   const existing = sessions.get(threadId);
-  if (existing) return 'Dang co game/thach dau! /endgame truoc.';
+  if (existing) return 'Đang có ván chơi hoặc lời thách đấu. Gõ /endgame để kết thúc.';
 
   const parsed = parseArgsFn(args);
   if (!parsed) return null; // caller shows usage
 
   const { targetStr, choice, bet } = parsed;
-  if (bet < minBet) return `Cuoc toi thieu ${minBet} xu!`;
+  if (bet < minBet) return `Cược tối thiểu ${minBet} xu!`;
 
   const targetId = findTarget(economy, targetStr);
-  if (!targetId) return `Khong tim thay "${targetStr}"!`;
-  if (targetId === player) return 'Khong the thach chinh minh!';
+  if (!targetId) return `Không tìm thấy "${targetStr}"!`;
+  if (targetId === player) return 'Bạn không thể tự thách đấu!';
 
   const bal = economy.getBalance(player);
-  if (bal.xu < bet) return `Khong du xu! Ban co ${bal.xu} xu.`;
+  if (bal.xu < bet) return `Bạn không đủ xu. Hiện có ${bal.xu} xu.`;
   const targetBal = economy.getBalance(targetId);
-  if (targetBal.xu < bet) return `${economy.getDisplayName(targetId)} khong du ${bet} xu!`;
+  if (targetBal.xu < bet) return `${economy.getDisplayName(targetId)} không đủ ${bet} xu!`;
 
   economy.removeXu(player, bet);
   sessions.set(threadId, {
@@ -57,14 +57,14 @@ function challengeGame(ctx, args, gameType, parseArgsFn, opts = {}) {
 function acceptGame(ctx, resolveFn, choiceArg) {
   const { player, economy, threadId, sessions } = ctx;
   const session = sessions.get(threadId);
-  if (player !== session.opponent.id) return 'Ban khong phai nguoi duoc thach!';
+  if (player !== session.opponent.id) return 'Lời thách đấu này dành cho người khác!';
 
   const bet = session.opponent.bet;
   const bal = economy.getBalance(player);
   if (bal.xu < bet) {
     economy.addXu(session.challenger.id, session.challenger.bet);
     sessions.delete(threadId);
-    return `Khong du xu! Can ${bet} xu. Thach dau huy.`;
+    return `Bạn không đủ xu. Cần ${bet} xu. Lời thách đấu đã bị hủy.`;
   }
   economy.removeXu(player, bet);
   session.opponent.bet = bet;
@@ -90,7 +90,7 @@ function resolveWinner(economy, sessions, threadId, session, winnerId, loserId) 
 // =================================================================
 
 function duel(ctx, args) {
-  if (!args) return '/duel @ten <xu>\nVD: /duel @Nguyen Duy 500';
+  if (!args) return '/duel @tên <xu>\nVí dụ: /duel @Nguyễn Duy 500';
 
   return challengeGame(ctx, args, 'duel',
     (a) => {
@@ -101,7 +101,7 @@ function duel(ctx, args) {
     {
       minBet: 50,
       formatChallenge: (cName, oName, bet) =>
-        `⚔️ THACH DAU!\n${cName} thach ${oName} - ${bet} xu!\n\n${oName} go /accept de chap nhan\n/decline de tu choi\nTu dong huy sau 60s`,
+        `⚔️ THÁCH ĐẤU!\n${cName} thách đấu với ${oName} - ${bet} xu!\n\n${oName} gõ /accept để chấp nhận\n/decline để từ chối\nTự hủy sau 60 giây`,
     }
   );
 }
@@ -121,11 +121,11 @@ function resolveDuel({ player, economy, threadId, sessions, session }) {
   const cardNames = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
   const suits = ['♠️', '♥️', '♦️', '♣️'];
 
-  let msg = '⚔️ KET QUA DUEL!\n\n';
+  let msg = '⚔️ KẾT QUẢ THÁCH ĐẤU!\n\n';
   msg += `${cName}: ${cardNames[card1]}${suits[Math.floor(Math.random() * 4)]}\n`;
   msg += `${oName}: ${cardNames[card2]}${suits[Math.floor(Math.random() * 4)]}\n\n`;
-  msg += `🏆 ${economy.getDisplayName(winnerId)} thang ${prize} xu!\n`;
-  msg += `Nha cai: ${house} xu (2%)`;
+  msg += `🏆 ${economy.getDisplayName(winnerId)} thắng ${prize} xu!\n`;
+  msg += `Nhà cái: ${house} xu (2%)`;
   return msg;
 }
 
@@ -134,7 +134,7 @@ function resolveDuel({ player, economy, threadId, sessions, session }) {
 // =================================================================
 
 function coinflip(ctx, args) {
-  if (!args) return '/cf @ten <xu>\nVD: /cf @Nguyen Duy 200';
+  if (!args) return '/cf @tên <xu>\nVí dụ: /cf @Nguyễn Duy 200';
 
   return challengeGame(ctx, args, 'coinflip',
     (a) => {
@@ -144,7 +144,7 @@ function coinflip(ctx, args) {
     },
     {
       formatChallenge: (cName, oName, bet) =>
-        `🪙 COINFLIP!\n${cName} thach ${oName} - ${bet} xu!\n\n${oName} go /accept de chap nhan\n/decline de tu choi\nTu dong huy sau 60s`,
+        `🪙 TUNG ĐỒNG XU!\n${cName} thách đấu với ${oName} - ${bet} xu!\n\n${oName} gõ /accept để chấp nhận\n/decline để từ chối\nTự hủy sau 60 giây`,
     }
   );
 }
@@ -158,11 +158,11 @@ function resolveCoinflip({ player, economy, threadId, sessions, session }) {
   const cName = economy.getDisplayName(session.challenger.id);
   const oName = economy.getDisplayName(player);
 
-  let msg = `🪙 COINFLIP!\n\n`;
-  msg += `${cName} vs ${oName}\n`;
-  msg += `Ket qua: ${isHeads ? '🪙 SAP (Heads)' : '🪙 NGUA (Tails)'}\n\n`;
-  msg += `🏆 ${economy.getDisplayName(winnerId)} thang ${prize} xu!\n`;
-  msg += `Nha cai: ${house} xu (2%)`;
+  let msg = `🪙 TUNG ĐỒNG XU!\n\n`;
+  msg += `${cName} đấu với ${oName}\n`;
+  msg += `Kết quả: ${isHeads ? '🪙 SẤP' : '🪙 NGỬA'}\n\n`;
+  msg += `🏆 ${economy.getDisplayName(winnerId)} thắng ${prize} xu!\n`;
+  msg += `Nhà cái: ${house} xu (2%)`;
   return msg;
 }
 
@@ -183,7 +183,7 @@ function taixiuPvP(ctx, args) {
     {
       formatChallenge: (cName, oName, bet, choice) => {
         const label = { tai: 'TAI', xiu: 'XIU' };
-        return `🎲 TAI XIU PvP!\n${cName} dat ${label[choice]} - ${bet} xu!\n${oName} se la ${label[choice === 'tai' ? 'xiu' : 'tai']}\n\n${oName} go /accept de chap nhan\n/decline de tu choi`;
+        return `🎲 ĐẤU TÀI XỈU!\n${cName} đặt ${label[choice]} - ${bet} xu!\n${oName} sẽ đặt ${label[choice === 'tai' ? 'xiu' : 'tai']}\n\n${oName} gõ /accept để chấp nhận\n/decline để từ chối`;
       },
     }
   );
@@ -208,11 +208,11 @@ function resolveTaixiu({ player, economy, threadId, sessions, session }) {
   const cName = economy.getDisplayName(session.challenger.id);
   const oName = economy.getDisplayName(player);
 
-  let msg = `🎲 TAI XIU PvP!\n\n`;
+  let msg = `🎲 ĐẤU TÀI XỈU!\n\n`;
   msg += `${cName}: ${label[challengerChoice]} | ${oName}: ${label[opponentChoice]}\n`;
   msg += `${dice[d1 - 1]} ${dice[d2 - 1]} ${dice[d3 - 1]} = ${total} → ${label[result]}\n\n`;
-  msg += `🏆 ${economy.getDisplayName(winnerId)} thang ${prize} xu!\n`;
-  msg += `Nha cai: ${house} xu (2%)`;
+  msg += `🏆 ${economy.getDisplayName(winnerId)} thắng ${prize} xu!\n`;
+  msg += `Nhà cái: ${house} xu (2%)`;
   return msg;
 }
 
@@ -237,29 +237,29 @@ function rpsPvP(ctx, args) {
     },
     {
       formatChallenge: (cName, oName, bet) =>
-        `✊ OAN TU TI PvP!\n${cName} thach ${oName} - ${bet} xu!\n\n${oName} go /accept <k/b/bao> de chap nhan\n/decline de tu choi`,
+        `✊ ĐẤU OẲN TÙ TÌ!\n${cName} thách đấu với ${oName} - ${bet} xu!\n\n${oName} gõ /accept <k/b/bao> để chấp nhận\n/decline để từ chối`,
     }
   );
 }
 
 function resolveRps({ player, economy, threadId, sessions, session, choiceArg }) {
   const opponentChoice = RPS_ALIASES[(choiceArg || '').toLowerCase()];
-  if (!opponentChoice) return 'Chon k/b/bao! VD: /accept k';
+  if (!opponentChoice) return 'Chọn k (kéo), b (búa) hoặc bao. Ví dụ: /accept k';
 
   const challengerChoice = session.challenger.choice;
   const emojis = { keo: '✌️', bua: '✊', bao: '✋' };
   const cName = economy.getDisplayName(session.challenger.id);
   const oName = economy.getDisplayName(player);
 
-  let msg = `✊ OAN TU TI PvP!\n\n`;
-  msg += `${cName}: ${emojis[challengerChoice]} vs ${oName}: ${emojis[opponentChoice]}\n\n`;
+  let msg = `✊ ĐẤU OẲN TÙ TÌ!\n\n`;
+  msg += `${cName}: ${emojis[challengerChoice]} đấu với ${oName}: ${emojis[opponentChoice]}\n\n`;
 
   if (challengerChoice === opponentChoice) {
     // Hoa - hoan xu
     economy.addXu(session.challenger.id, session.challenger.bet);
     economy.addXu(player, session.opponent.bet);
     sessions.delete(threadId);
-    msg += '🤝 HOA! Hoan xu.';
+    msg += '🤝 HÒA! Đã hoàn xu.';
     return msg;
   }
 
@@ -268,8 +268,8 @@ function resolveRps({ player, economy, threadId, sessions, session, choiceArg })
   const loserId = winnerId === session.challenger.id ? player : session.challenger.id;
   const { prize, house } = resolveWinner(economy, sessions, threadId, session, winnerId, loserId);
 
-  msg += `🏆 ${economy.getDisplayName(winnerId)} thang ${prize} xu!\n`;
-  msg += `Nha cai: ${house} xu (2%)`;
+  msg += `🏆 ${economy.getDisplayName(winnerId)} thắng ${prize} xu!\n`;
+  msg += `Nhà cái: ${house} xu (2%)`;
   return msg;
 }
 
@@ -295,14 +295,14 @@ function baucuaPvP(ctx, args) {
     },
     {
       formatChallenge: (cName, oName, bet, choice) =>
-        `🦀 BAU CUA PvP!\n${cName} chon ${BC_EMOJIS[choice]} ${choice} - ${bet} xu!\n\n${oName} go /accept <con> de chap nhan\nCon: bau/cua/tom/ca/ga/nai\n/decline de tu choi`,
+        `🦀 ĐẤU BẦU CUA!\n${cName} chọn ${BC_EMOJIS[choice]} ${choice} - ${bet} xu!\n\n${oName} gõ /accept <con vật> để chấp nhận\nMã con vật: bau/cua/tom/ca/ga/nai\n/decline để từ chối`,
     }
   );
 }
 
 function resolveBaucua({ player, economy, threadId, sessions, session, choiceArg }) {
   const opponentChoice = BC_ALIASES[(choiceArg || '').toLowerCase()];
-  if (!opponentChoice) return 'Chon con! VD: /accept cua';
+  if (!opponentChoice) return 'Chọn con vật. Ví dụ: /accept cua';
 
   const items = ['bau', 'cua', 'tom', 'ca', 'ga', 'nai'];
   const r = [0, 0, 0].map(() => items[Math.floor(Math.random() * 6)]);
@@ -313,16 +313,16 @@ function resolveBaucua({ player, economy, threadId, sessions, session, choiceArg
   const cName = economy.getDisplayName(session.challenger.id);
   const oName = economy.getDisplayName(player);
 
-  let msg = `🦀 BAU CUA PvP!\n\n`;
+  let msg = `🦀 ĐẤU BẦU CUA!\n\n`;
   msg += `${cName}: ${BC_EMOJIS[challengerChoice]} | ${oName}: ${BC_EMOJIS[opponentChoice]}\n`;
-  msg += `Ket qua: ${r.map(x => BC_EMOJIS[x]).join(' ')}\n`;
-  msg += `${cName}: ${cMatch} trung | ${oName}: ${oMatch} trung\n\n`;
+  msg += `Kết quả: ${r.map(x => BC_EMOJIS[x]).join(' ')}\n`;
+  msg += `${cName}: ${cMatch} trúng | ${oName}: ${oMatch} trúng\n\n`;
 
   if (cMatch === oMatch) {
     economy.addXu(session.challenger.id, session.challenger.bet);
     economy.addXu(player, session.opponent.bet);
     sessions.delete(threadId);
-    msg += '🤝 HOA! Hoan xu.';
+    msg += '🤝 HÒA! Đã hoàn xu.';
     return msg;
   }
 
@@ -330,8 +330,8 @@ function resolveBaucua({ player, economy, threadId, sessions, session, choiceArg
   const loserId = winnerId === session.challenger.id ? player : session.challenger.id;
   const { prize, house } = resolveWinner(economy, sessions, threadId, session, winnerId, loserId);
 
-  msg += `🏆 ${economy.getDisplayName(winnerId)} thang ${prize} xu!\n`;
-  msg += `Nha cai: ${house} xu (2%)`;
+  msg += `🏆 ${economy.getDisplayName(winnerId)} thắng ${prize} xu!\n`;
+  msg += `Nhà cái: ${house} xu (2%)`;
   return msg;
 }
 
@@ -348,7 +348,7 @@ function slotsPvP(ctx, args) {
     },
     {
       formatChallenge: (cName, oName, bet) =>
-        `🎰 SLOTS PvP!\n${cName} thach ${oName} - ${bet} xu!\n\n${oName} go /accept de chap nhan\n/decline de tu choi`,
+        `🎰 ĐẤU MÁY QUAY!\n${cName} thách đấu với ${oName} - ${bet} xu!\n\n${oName} gõ /accept để chấp nhận\n/decline để từ chối`,
     }
   );
 }
@@ -374,15 +374,15 @@ function resolveSlots({ player, economy, threadId, sessions, session }) {
   const cName = economy.getDisplayName(session.challenger.id);
   const oName = economy.getDisplayName(player);
 
-  let msg = `🎰 SLOTS PvP!\n\n`;
-  msg += `${cName}: | ${spin1.reels.join(' | ')} | (${spin1.total} diem)\n`;
-  msg += `${oName}: | ${spin2.reels.join(' | ')} | (${spin2.total} diem)\n\n`;
+  let msg = `🎰 ĐẤU MÁY QUAY!\n\n`;
+  msg += `${cName}: | ${spin1.reels.join(' | ')} | (${spin1.total} điểm)\n`;
+  msg += `${oName}: | ${spin2.reels.join(' | ')} | (${spin2.total} điểm)\n\n`;
 
   if (spin1.total === spin2.total) {
     economy.addXu(session.challenger.id, session.challenger.bet);
     economy.addXu(player, session.opponent.bet);
     sessions.delete(threadId);
-    msg += '🤝 HOA! Hoan xu.';
+    msg += '🤝 HÒA! Đã hoàn xu.';
     return msg;
   }
 
@@ -390,8 +390,8 @@ function resolveSlots({ player, economy, threadId, sessions, session }) {
   const loserId = winnerId === session.challenger.id ? player : session.challenger.id;
   const { prize, house } = resolveWinner(economy, sessions, threadId, session, winnerId, loserId);
 
-  msg += `🏆 ${economy.getDisplayName(winnerId)} thang ${prize} xu!\n`;
-  msg += `Nha cai: ${house} xu (2%)`;
+  msg += `🏆 ${economy.getDisplayName(winnerId)} thắng ${prize} xu!\n`;
+  msg += `Nhà cái: ${house} xu (2%)`;
   return msg;
 }
 
@@ -408,20 +408,20 @@ function rob(ctx, args) {
   if (!targetId || (!economy.users[targetId] && !economy.players[targetId])) {
     return 'Chưa xác định được người bị cướp. Hãy chọn đúng người từ danh sách @ của Messenger hoặc dùng /rob <ID> nếu trùng tên.';
   }
-  if (targetId === player) return 'Khong the cuop chinh minh!';
+  if (targetId === player) return 'Bạn không thể tự cướp xu!';
 
   const p = economy.getPlayer(player);
   const now = Date.now();
   if (p.lastRob && now - new Date(p.lastRob).getTime() < 5 * 60000) {
     const remain = Math.ceil((5 * 60000 - (now - new Date(p.lastRob).getTime())) / 1000);
-    return `Doi ${remain}s nua moi cuop tiep duoc!`;
+    return `Chờ ${remain} giây nữa mới cướp tiếp được!`;
   }
 
   const targetBal = economy.getBalance(targetId);
-  if (targetBal.xu < 100) return `${economy.getDisplayName(targetId)} qua ngheo, khong co gi de cuop!`;
+  if (targetBal.xu < 100) return `${economy.getDisplayName(targetId)} có dưới 100 xu trong ví. Hãy chọn người khác!`;
 
   const myBal = economy.getBalance(player);
-  if (myBal.xu < 50) return 'Ban can it nhat 50 xu de di cuop (phong bi bat)!';
+  if (myBal.xu < 50) return 'Bạn cần ít nhất 50 xu trong ví để đi cướp!';
 
   p.lastRob = new Date().toISOString();
   economy._save();
@@ -435,14 +435,14 @@ function rob(ctx, args) {
     const amount = Math.max(stolen, 10);
     economy.removeXu(targetId, amount);
     economy.addXu(player, amount);
-    return `🔫 ${robberName} cuop thanh cong!\nLay ${amount} xu tu ${victimName}!`;
+    return `🔫 ${robberName} cướp thành công!\nLấy ${amount} xu từ ${victimName}!`;
   } else {
     const percent = 0.2 + Math.random() * 0.2;
     const fine = Math.floor(myBal.xu * percent);
     const amount = Math.max(fine, 30);
     economy.removeXu(player, amount);
     economy.addXu(targetId, Math.floor(amount * 0.5));
-    return `🚔 ${robberName} bi bat!\nPhat ${amount} xu! ${victimName} duoc boi thuong ${Math.floor(amount * 0.5)} xu.`;
+    return `🚔 ${robberName} bị bắt!\nPhạt ${amount} xu! ${victimName} được bồi thường ${Math.floor(amount * 0.5)} xu.`;
   }
 }
 
@@ -464,7 +464,7 @@ const RESOLVERS = {
 function accept(ctx, choiceArg) {
   const { threadId, sessions } = ctx;
   const session = sessions.get(threadId);
-  if (!session || !PVP_TYPES.includes(session.type)) return 'Khong co thach dau nao!';
+  if (!session || !PVP_TYPES.includes(session.type)) return 'Chưa có lời thách đấu nào!';
 
   const resolver = RESOLVERS[session.type];
   return acceptGame(ctx, resolver, choiceArg);
@@ -473,21 +473,21 @@ function accept(ctx, choiceArg) {
 function decline(ctx) {
   const { player, economy, threadId, sessions } = ctx;
   const session = sessions.get(threadId);
-  if (!session || !PVP_TYPES.includes(session.type)) return 'Khong co thach dau nao!';
+  if (!session || !PVP_TYPES.includes(session.type)) return 'Chưa có lời thách đấu nào!';
 
   if (player !== session.opponent.id && player !== session.challenger.id) {
-    return 'Ban khong lien quan!';
+    return 'Bạn không tham gia lời thách đấu này!';
   }
 
   economy.addXu(session.challenger.id, session.challenger.bet);
   sessions.delete(threadId);
 
   const labels = {
-    duel: '⚔️ Thach dau', coinflip: '🪙 Coinflip',
-    pvp_taixiu: '🎲 Tai xiu PvP', pvp_rps: '✊ Oan tu ti PvP',
-    pvp_baucua: '🦀 Bau cua PvP', pvp_slots: '🎰 Slots PvP',
+    duel: '⚔️ Thách đấu', coinflip: '🪙 Coinflip',
+    pvp_taixiu: '🎲 Đấu tài xỉu', pvp_rps: '✊ Đấu oẳn tù tì',
+    pvp_baucua: '🦀 Đấu bầu cua', pvp_slots: '🎰 Đấu máy quay',
   };
-  return `${labels[session.type] || 'Thach dau'} huy! Hoan xu.`;
+  return `${labels[session.type] || 'Thách đấu'} đã bị hủy. Đã hoàn xu.`;
 }
 
 // ========== CHECK @ TRONG ARGS ==========

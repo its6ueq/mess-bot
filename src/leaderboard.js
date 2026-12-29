@@ -34,7 +34,7 @@ function buildHtml(data) {
     return `<div class="row${hot ? ' me' : ''}">
       <div class="rk">${medal(t.rank)}</div>
       <div class="nm">${esc(t.name)}</div>
-      <div class="lv">Lv.${fmt(t.level)}</div>
+      <div class="lv">Cấp ${fmt(t.level)}</div>
       <div class="xu">${fmt(t.total)} xu</div>
     </div>`;
   }).join('');
@@ -44,11 +44,11 @@ function buildHtml(data) {
     <div class="row me">
       <div class="rk">#${esc(me.rank)}</div>
       <div class="nm">${esc(me.name)}</div>
-      <div class="lv">Lv.${fmt(me.level)}</div>
+      <div class="lv">Cấp ${fmt(me.level)}</div>
       <div class="xu">${fmt(me.total)} xu</div>
     </div>` : '';
 
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><style>
     * { margin:0; padding:0; box-sizing:border-box;
         font-family:'Segoe UI',Roboto,'Noto Sans',Arial,sans-serif; }
     #card { position:relative; width:900px; padding:26px; border-radius:28px; overflow:hidden;

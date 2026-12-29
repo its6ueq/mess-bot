@@ -1,6 +1,5 @@
 """
-TTS Video Maker - TTS Engine
-Text-to-Speech with word-level timing using edge-tts
+Tạo giọng đọc và mốc thời gian từng từ bằng edge-tts.
 """
 
 import os
@@ -88,10 +87,10 @@ class TTSEngine:
             return None, []
 
         except subprocess.CalledProcessError as e:
-            print(f"TTS Error: {e.stderr}")
+            print(f"Lỗi đọc văn bản: {e.stderr}")
             return None, []
         except Exception as e:
-            print(f"TTS Error: {e}")
+            print(f"Lỗi đọc văn bản: {e}")
             return None, []
 
     def parse_vtt(self, vtt_path):
@@ -125,7 +124,7 @@ class TTSEngine:
                     word_timings.append((word, start, end))
 
         except Exception as e:
-            print(f"VTT parse error: {e}")
+            print(f"Lỗi đọc phụ đề VTT: {e}")
 
         return word_timings
 
@@ -170,18 +169,18 @@ class TTSEngine:
             )
             return result.stdout
         except:
-            return "Could not list voices. Make sure edge-tts is installed."
+            return "Không lấy được danh sách giọng đọc. Hãy kiểm tra xem edge-tts đã được cài chưa."
 
 
 # CLI usage: python tts_engine.py "text" [output.mp3] [--voice vi-VN-HoaiMyNeural] [--speed 1.0]
 if __name__ == '__main__':
     import argparse
-    parser = argparse.ArgumentParser(description='TTS Engine')
-    parser.add_argument('text', help='Text to speak')
-    parser.add_argument('--output', '-o', help='Output file path')
-    parser.add_argument('--voice', '-v', default='vi-VN-HoaiMyNeural', help='TTS voice')
-    parser.add_argument('--speed', '-s', type=float, default=1.0, help='Speech speed')
-    parser.add_argument('--list-voices', action='store_true', help='List voices')
+    parser = argparse.ArgumentParser(description='Đọc văn bản thành tiếng')
+    parser.add_argument('text', help='Văn bản cần đọc')
+    parser.add_argument('--output', '-o', help='Đường dẫn tệp đầu ra')
+    parser.add_argument('--voice', '-v', default='vi-VN-HoaiMyNeural', help='Giọng đọc')
+    parser.add_argument('--speed', '-s', type=float, default=1.0, help='Tốc độ đọc')
+    parser.add_argument('--list-voices', action='store_true', help='Liệt kê các giọng đọc')
 
     args = parser.parse_args()
 
@@ -195,5 +194,5 @@ if __name__ == '__main__':
     if audio_path:
         print(f"OK:{audio_path}")
     else:
-        print("ERROR:Failed to generate audio")
+        print("ERROR:Không tạo được tệp âm thanh")
         sys.exit(1)
